@@ -1581,3 +1581,195 @@ body,
   border: 1px solid rgba(232, 122, 100, 0.5);
   color: #ffd8cf;
 }
+
+/* ==========================================================================
+   Phase 7: Quick Onboarding Wizard & Accessible 2D Simple View Fallback
+   ========================================================================== */
+
+.onboard-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.onboard-heading {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.onboard-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.simple-view-toggle-btn {
+  position: fixed;
+  bottom: 22px;
+  left: 20px;
+  z-index: 35;
+  appearance: none;
+  border: 1px solid var(--glass-border);
+  background: var(--glass-bg);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  color: var(--text-main);
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 9px 15px;
+  min-height: 40px;
+  border-radius: 999px;
+  cursor: pointer;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.22);
+}
+
+.simple-view-toggle-btn:hover {
+  background: rgba(255, 240, 220, 0.16);
+}
+
+.simple-view-toggle-btn:focus-visible,
+.simple-view-overlay button:focus-visible,
+.simple-view-overlay a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.simple-view-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  overflow-y: auto;
+  background: #1b1714;
+  color: var(--text-main);
+  padding: 24px 28px 64px;
+  user-select: text;
+}
+
+.simple-view-overlay[hidden],
+.simple-view-toggle-btn[hidden] {
+  display: none;
+}
+
+.simple-view-header {
+  max-width: 1080px;
+  margin: 0 auto 18px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid rgba(255, 232, 198, 0.16);
+  padding-bottom: 14px;
+}
+
+.simple-view-header h1 {
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.simple-view-content {
+  max-width: 1080px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.simple-view-intro {
+  font-size: 13.5px;
+  color: var(--text-muted);
+}
+
+.simple-room-section {
+  background: rgba(255, 244, 228, 0.04);
+  border: 1px solid rgba(255, 232, 198, 0.14);
+  border-radius: 20px;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.simple-room-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.simple-room-head h2 {
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.simple-items-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 12px;
+}
+
+.simple-item-card {
+  background: rgba(14, 12, 10, 0.45);
+  border: 1px solid rgba(255, 232, 198, 0.14);
+  border-radius: 14px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.simple-card-thumb {
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+  border-radius: 9px;
+}
+
+.simple-card-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.simple-item-card h3 {
+  font-size: 14.5px;
+  font-weight: 700;
+}
+
+.simple-card-desc {
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--text-muted);
+  flex: 1;
+}
+
+.simple-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.simple-empty {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+@media (max-width: 640px) {
+  .simple-view-toggle-btn {
+    bottom: auto;
+    top: 98px;
+    right: 12px;
+    left: auto;
+    min-height: 36px;
+    padding: 7px 11px;
+    font-size: 11px;
+  }
+
+  .simple-view-overlay {
+    padding: 16px 14px 48px;
+  }
+}

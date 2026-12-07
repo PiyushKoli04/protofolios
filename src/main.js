@@ -1,5 +1,6 @@
 // @ts-check
 import * as THREE from 'three';
+import { readPublicFirebaseConfig, resolveCloudEndpoints } from './cloud/firebaseConfig.js';
 import { fetchPublicGithubShowcase } from './cloud/githubImport.js';
 import { createPublishClient } from './cloud/publishClient.js';
 import { loadPublicSnapshot } from './cloud/snapshotLoader.js';
@@ -27,10 +28,12 @@ import { createItemInspector } from './ui/itemInspector.js';
 import { createLoadingOverlay } from './ui/loadingOverlay.js';
 import { createMiniMap } from './ui/miniMap.js';
 import { createMoodPicker } from './ui/moodPicker.js';
+import { createOnboardingModal, shouldShowOnboarding } from './ui/onboardingModal.js';
 import { createPresetBar } from './ui/presetBar.js';
 import { createPresetSwitcher } from './ui/presetSwitcher.js';
 import { createPublishModal } from './ui/publishModal.js';
 import { createRoomSwitcher } from './ui/roomSwitcher.js';
+import { createSimpleView } from './ui/simpleView.js';
 import { createToast } from './ui/toast.js';
 
 /** @type {any} */ (window).__LOBBY_BOOTED__ = true;
@@ -63,10 +66,12 @@ async function boot() {
   );
   let initialLampsOn = typeof draft?.lampsOn === 'boolean' ? draft.lampsOn : true;
 
+  const cloudEndpoints = resolveCloudEndpoints(readPublicFirebaseConfig());
   if (visitedUsername) {
     const snapRes = await loadPublicSnapshot({
       username: visitedUsername,
       embeddedSnapshot,
+      snapshotBaseUrl: cloudEndpoints.snapshotBaseUrl,
     });
     if ('snapshot' in snapRes) {
       isVisitorMode = true;
@@ -97,14 +102,45 @@ async function boot() {
     placements: initialPlacements,
   });
 
+  const toast = createToast();
+  toast.mount(appRoot);
+
+  const brandPrefix = isVisitorMode ? visitorDisplayLabel : 'Lobby';
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(27, window.innerWidth / window.innerHeight, 0.1, 100);
-  const engine = createEngineRenderer({
-    canvas,
-    scene,
-    camera,
-    qualityTier: detectInitialQualityTier(),
-  });
+  /** @type {ReturnType<typeof createEngineRenderer> | null} */
+  let engine = null;
+  try {
+    engine = createEngineRenderer({
+      canvas,
+      scene,
+      camera,
+      qualityTier: detectInitialQualityTier(),
+    });
+  } catch (webglErr) {
+    console.warn('WebGL unavailable, falling back cleanly to 2D Simple View:', webglErr);
+  }
+
+  if (!engine) {
+    const fallbackView = createSimpleView({
+      onToggleMode: () => {},
+      onFocusRoom: () => {},
+      onFocusStation: () => {},
+    });
+    fallbackView.mount(appRoot);
+    fallbackView.setWebglAvailable(false);
+    fallbackView.update({
+      title: `${brandPrefix} · House`,
+      rooms: initialRooms,
+      items: initialItems,
+      placements: initialPlacements,
+    });
+    loadingOverlay.setProgress(100, 'Ready (2D Mode)');
+    loadingOverlay.hide();
+    if (visitorMissingNotice) toast.show(visitorMissingNotice);
+    return;
+  }
+
   const atmosphere = createHouseAtmosphere(scene);
   atmosphere.setMood(initialMood);
   atmosphere.setLampsEnabled(initialLampsOn);
@@ -112,9 +148,6 @@ async function boot() {
   const reducedMotion =
     typeof window.matchMedia === 'function' &&
     window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-  const toast = createToast();
-  toast.mount(appRoot);
 
   const roomManager = createRoomManager({
     scene,
@@ -141,10 +174,13 @@ async function boot() {
   let presetSwitcher;
   /** @type {ReturnType<typeof createPublishModal>} */
   let publishModal;
+  /** @type {ReturnType<typeof createSimpleView>} */
+  let simpleView;
+  /** @type {ReturnType<typeof createOnboardingModal>} */
+  let onboardingModal;
   /** @type {ReturnType<typeof createRouter>} */
   let router;
-  const publishClient = createPublishClient();
-  const brandPrefix = isVisitorMode ? visitorDisplayLabel : 'Lobby';
+  const publishClient = createPublishClient({ endpoints: cloudEndpoints });
   /** @type {string | null} */
   let activeDragItemId = null;
   /** @type {string | undefined} */
@@ -445,6 +481,59 @@ async function boot() {
   presetSwitcher.setHidden(isVisitorMode);
   editorToolbar.setHidden(isVisitorMode);
 
+  /**
+   * Shared public GitHub import + optional auto-placement into matching Developer Den / Lounge slots.
+   * @param {string} handle
+   */
+  async function importPublicGithubShowcase(handle) {
+    const res = await fetchPublicGithubShowcase(handle);
+    if (!('items' in res)) {
+      return { ok: false, message: res.reason };
+    }
+    store.setState(
+      (draftState) => {
+        const nextItems = { ...draftState.items };
+        for (const it of res.items) {
+          nextItems[it.id] = it;
+        }
+        const nextPlacements = [...draftState.placements];
+        const roomsList = draftState.rooms || initialRooms;
+        const devRoom = roomsList.find((r) => r.templateId === 'devDen');
+        const loungeRoom = roomsList.find((r) => r.templateId === 'lounge');
+        const wallItem = res.items.find((i) => i.type === 'GitHubWall');
+        const reposScreen = res.items.find((i) => i.type === 'Repos');
+        const repoCards = res.items.filter((i) => i.type === 'RepoCard');
+
+        /** @param {string} roomId @param {string} slotId @param {string} itemId */
+        const upsertSlot = (roomId, slotId, itemId) => {
+          const idx = nextPlacements.findIndex((p) => p.roomId === roomId && p.slotId === slotId);
+          const entry = { roomId, slotId, itemId, scale: /** @type {const} */ ('M') };
+          if (idx >= 0) nextPlacements[idx] = entry;
+          else nextPlacements.push(entry);
+        };
+
+        if (devRoom && wallItem) upsertSlot(devRoom.id, 'wallGitHub', wallItem.id);
+        else if (loungeRoom && wallItem) upsertSlot(loungeRoom.id, 'wallMain', wallItem.id);
+
+        if (devRoom && reposScreen) upsertSlot(devRoom.id, 'monitor', reposScreen.id);
+        if (devRoom && repoCards[0]) upsertSlot(devRoom.id, 'shelfRepo1', repoCards[0].id);
+        if (devRoom && repoCards[1]) upsertSlot(devRoom.id, 'shelfRepo2', repoCards[1].id);
+
+        return {
+          items: nextItems,
+          placements: nextPlacements,
+          selectedItemId: res.items[0]?.id || null,
+        };
+      },
+      { recordHistory: true }
+    );
+    editorController.flushAutosave();
+    return {
+      ok: true,
+      message: `Imported @${res.handle} (${res.items.length} showcase items mounted & added to Inventory).`,
+    };
+  }
+
   publishModal = createPublishModal({
     getUser: () => publishClient.getUser(),
     getState: () => store.getState(),
@@ -457,27 +546,7 @@ async function boot() {
       toast.show('Signed out to draft session');
     },
     onCheckUsername: (handle) => publishClient.checkUsernameAvailability(handle),
-    onImportGithub: async (handle) => {
-      const res = await fetchPublicGithubShowcase(handle);
-      if (!('items' in res)) {
-        return { ok: false, message: res.reason };
-      }
-      store.setState(
-        (draftState) => {
-          const nextItems = { ...draftState.items };
-          for (const it of res.items) {
-            nextItems[it.id] = it;
-          }
-          return { items: nextItems, selectedItemId: res.items[0]?.id || null };
-        },
-        { recordHistory: true }
-      );
-      editorController.flushAutosave();
-      return {
-        ok: true,
-        message: `Imported @${res.handle} (${res.items.length} showcase items added to Inventory).`,
-      };
-    },
+    onImportGithub: importPublicGithubShowcase,
     onPublish: async ({ username, displayName, bio }) => {
       const res = await publishClient.publishHouse({
         username,
@@ -506,6 +575,49 @@ async function boot() {
   });
   publishModal.mount(appRoot);
   publishModal.setVisitorHidden(isVisitorMode);
+
+  simpleView = createSimpleView({
+    onToggleMode: (isSimple) => {
+      if (isSimple) {
+        const s = store.getState();
+        simpleView.update({
+          title: `${brandPrefix} · House`,
+          rooms: s.rooms || initialRooms,
+          items: s.items,
+          placements: s.placements,
+        });
+      }
+    },
+    onFocusRoom: (roomId) => router.navigateToRoom(roomId),
+    onFocusStation: (roomId, slotId) => router.navigateToStation(roomId, slotId),
+  });
+  simpleView.mount(appRoot);
+  if (
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('view') === '2d'
+  ) {
+    simpleView.setOpen(true);
+  }
+
+  onboardingModal = createOnboardingModal({
+    presets: HOUSE_PRESETS,
+    initialPresetId: HOUSE_PRESETS[0].id,
+    onSelectPreset: (presetId) => {
+      const snap = editorController.applyHousePreset(presetId);
+      atmosphere.setMood(snap.mood);
+      moodPicker.setMood(snap.mood);
+      presetSwitcher.setActivePreset(presetId);
+      router.navigateToOverview();
+    },
+    onImportGithub: importPublicGithubShowcase,
+    onComplete: (openEditor) => {
+      if (openEditor) {
+        store.setState({ editMode: true });
+        toast.show('Edit Mode active — drop images or click glowing green slots');
+      }
+    },
+  });
+  onboardingModal.mount(appRoot);
 
   /** @type {HTMLButtonElement | null} */
   let visitorExitBtn = null;
@@ -545,6 +657,15 @@ async function boot() {
       activeRoomId: activeCfg?.id || null,
       selectedItemId: s.selectedItemId || null,
     });
+
+    if (simpleView?.isOpen()) {
+      simpleView.update({
+        title: `${brandPrefix} · House`,
+        rooms: s.rooms || initialRooms,
+        items: s.items,
+        placements: s.placements,
+      });
+    }
   }
 
   const unsubStore = store.subscribe((next, prev) => {
@@ -758,6 +879,8 @@ async function boot() {
       inventoryDrawer.unmount();
       presetSwitcher.unmount();
       publishModal.unmount();
+      simpleView.unmount();
+      onboardingModal.unmount();
       visitorExitBtn?.remove();
       editorController.dispose();
       toast.unmount();
@@ -798,7 +921,12 @@ async function boot() {
     if (!firstFrameRendered) {
       firstFrameRendered = true;
       loadingOverlay.setProgress(100, 'Ready');
-      requestAnimationFrame(() => loadingOverlay.hide());
+      requestAnimationFrame(() => {
+        loadingOverlay.hide();
+        if (shouldShowOnboarding({ hasDraft: Boolean(draft), isVisitorMode })) {
+          onboardingModal.open();
+        }
+      });
     }
   }
 
