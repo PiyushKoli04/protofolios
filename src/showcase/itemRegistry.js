@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { enableShadows, mergeStaticMeshes } from '../engine/helpers.js';
 import {
   createCanvasPaintingTexture,
+  createCertificateTexture,
   createCodeScreenTexture,
   createFrameArtworkTexture,
 } from '../engine/textures.js';
@@ -261,27 +262,159 @@ function buildTurntableMesh(item, slotDef) {
 }
 
 /**
+ * Builds a framed parchment Certificate / Award plaque with brass seal accent.
+ * @param {import('../core/store.js').ShowcaseItem} item
+ * @param {import('../rooms/lounge/index.js').SlotDefinition} slotDef
+ * @param {{ tint?: string }} [opts]
+ */
+function buildCertificateMesh(item, slotDef, opts = {}) {
+  const group = new THREE.Group();
+  const w = Math.min(slotDef.size.width * 0.94, 0.78);
+  const h = Math.min(slotDef.size.height * 0.94, 0.62);
+  const border = 0.028;
+  const depth = 0.03;
+
+  const frameColor = opts.tint ? new THREE.Color(opts.tint) : new THREE.Color(0x4a3525);
+  const frameMat = new THREE.MeshStandardMaterial({
+    color: frameColor,
+    roughness: 0.42,
+    metalness: 0.14,
+  });
+
+  const top = new THREE.Mesh(new THREE.BoxGeometry(w, border, depth), frameMat);
+  top.position.set(0, h * 0.5 - border * 0.5, depth * 0.5);
+  const bot = new THREE.Mesh(new THREE.BoxGeometry(w, border, depth), frameMat);
+  bot.position.set(0, -h * 0.5 + border * 0.5, depth * 0.5);
+  const left = new THREE.Mesh(new THREE.BoxGeometry(border, h - border * 2, depth), frameMat);
+  left.position.set(-w * 0.5 + border * 0.5, 0, depth * 0.5);
+  const right = new THREE.Mesh(new THREE.BoxGeometry(border, h - border * 2, depth), frameMat);
+  right.position.set(w * 0.5 - border * 0.5, 0, depth * 0.5);
+  group.add(mergeStaticMeshes([top, bot, left, right], frameMat));
+
+  const accent = typeof item.meta?.accent === 'string' ? item.meta.accent : '#c59643';
+  const certTex = createCertificateTexture(item.title, hashId(item.id), accent);
+  const certMat = new THREE.MeshStandardMaterial({
+    map: certTex,
+    roughness: 0.5,
+    metalness: 0.02,
+  });
+  const certFace = new THREE.Mesh(
+    new THREE.PlaneGeometry(w - border * 1.8, h - border * 1.8),
+    certMat
+  );
+  certFace.position.set(0, 0, 0.015);
+  group.add(certFace);
+
+  attachImageUpgradeIfNeeded(item, certMat);
+  enableShadows(group, true, true);
+  tagInteractive(group, item.id, slotDef.id);
+  return group;
+}
+
+/**
+ * Builds a stylized original miniature sports/utility vehicle coupe for Garage bay slots.
+ * Supports tint recoloring and keeps draw calls low (`<= 4`).
+ * @param {import('../core/store.js').ShowcaseItem} item
+ * @param {import('../rooms/lounge/index.js').SlotDefinition} slotDef
+ * @param {{ tint?: string }} [opts]
+ */
+function buildVehicleMesh(item, slotDef, opts = {}) {
+  const group = new THREE.Group();
+  const bodyHex =
+    opts.tint || (typeof item.meta?.accent === 'string' ? item.meta.accent : '#d86442');
+  const bodyMat = new THREE.MeshStandardMaterial({
+    color: new THREE.Color(bodyHex),
+    roughness: 0.34,
+    metalness: 0.25,
+  });
+  const cabinGlassMat = new THREE.MeshStandardMaterial({
+    color: 0x263544,
+    roughness: 0.16,
+    metalness: 0.55,
+  });
+  const trimDarkMat = new THREE.MeshStandardMaterial({
+    color: 0x222326,
+    roughness: 0.72,
+    metalness: 0.12,
+  });
+  const glowMat = new THREE.MeshStandardMaterial({
+    color: 0xffe6ba,
+    emissive: 0xffcf7a,
+    emissiveIntensity: 0.9,
+    roughness: 0.25,
+  });
+
+  // Lower chassis + hood + trunk merged into 1 paint draw call
+  const chassis = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.24, 1.86), bodyMat);
+  chassis.position.set(0, 0.24, 0);
+  const hood = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.1, 0.62), bodyMat);
+  hood.position.set(0, 0.37, 0.52);
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.06, 0.78), bodyMat);
+  roof.position.set(0, 0.58, -0.06);
+  group.add(mergeStaticMeshes([chassis, hood, roof], bodyMat));
+
+  // Cabin glass canopy
+  const canopy = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.2, 0.82), cabinGlassMat);
+  canopy.position.set(0, 0.45, -0.05);
+  group.add(canopy);
+
+  // 4 tires + front/rear bumpers merged into 1 dark trim draw call
+  const trimParts = [];
+  for (const wx of [-0.46, 0.46]) {
+    for (const wz of [-0.56, 0.56]) {
+      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.11, 14), trimDarkMat);
+      wheel.rotation.z = Math.PI * 0.5;
+      wheel.position.set(wx, 0.15, wz);
+      trimParts.push(wheel);
+    }
+  }
+  const frontBumper = new THREE.Mesh(new THREE.BoxGeometry(0.94, 0.08, 0.08), trimDarkMat);
+  frontBumper.position.set(0, 0.16, 0.94);
+  const rearBumper = new THREE.Mesh(new THREE.BoxGeometry(0.94, 0.08, 0.08), trimDarkMat);
+  rearBumper.position.set(0, 0.16, -0.94);
+  trimParts.push(frontBumper, rearBumper);
+  group.add(mergeStaticMeshes(trimParts, trimDarkMat));
+
+  // Front headlights strip (1 draw call)
+  const lights = [];
+  for (const lx of [-0.3, 0.3]) {
+    const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.06, 0.03), glowMat);
+    lamp.position.set(lx, 0.28, 0.94);
+    lights.push(lamp);
+  }
+  group.add(mergeStaticMeshes(lights, glowMat));
+
+  enableShadows(group, true, true);
+  tagInteractive(group, item.id, slotDef.id);
+  return group;
+}
+
+/**
  * Builds a small stylized trophy / award pedestal object.
  * @param {import('../core/store.js').ShowcaseItem} item
  * @param {import('../rooms/lounge/index.js').SlotDefinition} slotDef
+ * @param {{ tint?: string }} [opts]
  */
-function buildTrophyMesh(item, slotDef) {
+function buildTrophyMesh(item, slotDef, opts = {}) {
   const group = new THREE.Group();
-  const baseMat = new THREE.MeshStandardMaterial({ color: 0x2d2420, roughness: 0.55 });
+  const baseMat = new THREE.MeshStandardMaterial({ color: 0x2d2420, roughness: 0.52 });
+  const metalColor = opts.tint
+    ? new THREE.Color(opts.tint)
+    : new THREE.Color(typeof item.meta?.accent === 'string' ? item.meta.accent : 0xf0be62);
   const goldMat = new THREE.MeshStandardMaterial({
-    color: 0xf0be62,
-    roughness: 0.25,
+    color: metalColor,
+    roughness: 0.24,
     metalness: 0.85,
   });
 
-  const plinth = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.05, 0.11), baseMat);
-  plinth.position.y = 0.025;
-  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.02, 0.09, 12), goldMat);
-  stem.position.y = 0.09;
-  const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.026, 0.09, 16), goldMat);
-  cup.position.y = 0.17;
+  const plinth = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.07, 0.15), baseMat);
+  plinth.position.y = 0.035;
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.025, 0.11, 12), goldMat);
+  stem.position.y = 0.125;
+  const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.032, 0.11, 16), goldMat);
+  cup.position.y = 0.23;
 
-  group.add(plinth, stem, cup);
+  group.add(plinth, mergeStaticMeshes([stem, cup], goldMat));
   enableShadows(group, true, true);
   tagInteractive(group, item.id, slotDef.id);
   return group;
@@ -322,6 +455,7 @@ export const itemRegistry = {
     Repos: { clickBehavior: 'zoom-inspector' },
     Turntable: { clickBehavior: 'zoom-inspector' },
     Trophy: { clickBehavior: 'zoom-inspector' },
+    Vehicle: { clickBehavior: 'zoom-inspector' },
     Book: { clickBehavior: 'zoom-inspector' },
     RepoCard: { clickBehavior: 'zoom-inspector' },
     Resume: { clickBehavior: 'zoom-inspector' },
@@ -338,8 +472,9 @@ export const itemRegistry = {
     switch (item.type) {
       case 'Canvas':
         return buildCanvasMesh(item, slotDef);
-      case 'Frame':
       case 'Certificate':
+        return buildCertificateMesh(item, slotDef, opts);
+      case 'Frame':
       case 'GitHubWall':
         return buildFrameMesh(item, slotDef, opts);
       case 'Screen':
@@ -349,7 +484,9 @@ export const itemRegistry = {
       case 'Turntable':
         return buildTurntableMesh(item, slotDef);
       case 'Trophy':
-        return buildTrophyMesh(item, slotDef);
+        return buildTrophyMesh(item, slotDef, opts);
+      case 'Vehicle':
+        return buildVehicleMesh(item, slotDef, opts);
       case 'Book':
       case 'RepoCard':
       case 'Resume':

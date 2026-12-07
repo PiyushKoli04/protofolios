@@ -50,6 +50,7 @@ export function createMoodPicker({ initialMood, initialLampsOn, onMoodSelect, on
 
     /** @type {HTMLButtonElement[]} */
     const moodBtns = [];
+    container.dataset.mounted = 'true';
 
     for (const m of MOODS) {
       const btn = document.createElement('button');
@@ -85,13 +86,25 @@ export function createMoodPicker({ initialMood, initialLampsOn, onMoodSelect, on
     actions.append(pillGroup, lampsBtn);
     container.append(badge, actions);
     root.appendChild(container);
+    setMoodState = (nextMood) => {
+      activeMood = nextMood;
+      moodBtns.forEach((b) => b.classList.toggle('active', b.dataset.mood === activeMood));
+    };
   }
+
+  /** @type {(m: string) => void} */
+  let setMoodState = () => {};
 
   /** @param {string} title */
   function setTitle(title) {
     if (badgeLabelEl) {
       badgeLabelEl.textContent = title;
     }
+  }
+
+  /** @param {string} nextMood */
+  function setMood(nextMood) {
+    setMoodState(nextMood);
   }
 
   function unmount() {
@@ -102,5 +115,5 @@ export function createMoodPicker({ initialMood, initialLampsOn, onMoodSelect, on
     badgeLabelEl = null;
   }
 
-  return { mount, unmount, setTitle };
+  return { mount, unmount, setTitle, setMood };
 }

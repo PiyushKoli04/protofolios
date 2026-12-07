@@ -18,6 +18,9 @@ const DEFAULT_LOADERS = /** @type {Record<string, TemplateLoader>} */ ({
   placeholder: () => import('../rooms/placeholder/index.js'),
   gamerDen: () => import('../rooms/gamerDen/index.js'),
   artistStudio: () => import('../rooms/artistStudio/index.js'),
+  devDen: () => import('../rooms/devDen/index.js'),
+  garage: () => import('../rooms/garage/index.js'),
+  certificateHall: () => import('../rooms/certificateHall/index.js'),
 });
 
 /**
@@ -41,8 +44,8 @@ export function createRoomManager({
   houseGroup.name = 'lobby-house';
   scene.add(houseGroup);
 
-  const doors = computeHouseDoors(rooms);
-  const overviewLayer = createHouseOverviewLayer({ rooms, doors });
+  let doors = computeHouseDoors(rooms);
+  let overviewLayer = createHouseOverviewLayer({ rooms, doors });
   houseGroup.add(overviewLayer.group);
 
   /** @type {Map<string, import('../rooms/lounge/index.js').RoomInstance>} */
@@ -339,22 +342,77 @@ export function createRoomManager({
   }
 
   /**
-   * Updates house room configs (name, paletteVariant) and rebuilds any loaded room whose palette changed.
+   * Checks whether two room layouts differ structurally (rooms, templates, grid positions, or doors).
+   * @param {import('./houseLayout.js').HouseRoomConfig[]} prevList
+   * @param {import('./houseLayout.js').HouseRoomConfig[]} nextList
+   */
+  function hasStructuralLayoutChange(prevList, nextList) {
+    if (prevList.length !== nextList.length) return true;
+    for (let i = 0; i < nextList.length; i++) {
+      const a = prevList[i];
+      const b = nextList[i];
+      if (
+        !a ||
+        a.id !== b.id ||
+        a.templateId !== b.templateId ||
+        a.gridPos.col !== b.gridPos.col ||
+        a.gridPos.row !== b.gridPos.row ||
+        Boolean(a.hasDoorOnLeft) !== Boolean(b.hasDoorOnLeft) ||
+        Boolean(a.hasDoorOnBack) !== Boolean(b.hasDoorOnBack)
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Updates house room configs (name, paletteVariant, or full preset layout swap).
    * @param {import('./houseLayout.js').HouseRoomConfig[]} nextRooms
    */
   async function setRooms(nextRooms) {
+    const topologyChanged = hasStructuralLayoutChange(rooms, nextRooms);
+
     /** @type {string[]} */
     const paletteChangedIds = [];
     for (const nextRoom of nextRooms) {
       const prev = rooms.find((r) => r.id === nextRoom.id);
-      if (prev && prev.paletteVariant !== nextRoom.paletteVariant && loadedRooms.has(nextRoom.id)) {
+      if (
+        !topologyChanged &&
+        prev &&
+        prev.paletteVariant !== nextRoom.paletteVariant &&
+        loadedRooms.has(nextRoom.id)
+      ) {
         paletteChangedIds.push(nextRoom.id);
       }
     }
+
+    if (topologyChanged) {
+      for (const loadedId of Array.from(loadedRooms.keys())) {
+        disposeLoadedRoomImmediate(loadedId);
+      }
+      overviewLayer.dispose();
+      rooms = nextRooms;
+      doors = computeHouseDoors(rooms);
+      overviewLayer = createHouseOverviewLayer({ rooms, doors });
+      houseGroup.add(overviewLayer.group);
+      if (activeRoomId && !rooms.some((r) => r.id === activeRoomId)) {
+        activeRoomId = null;
+      }
+      overviewLayer.setOverviewActive(activeRoomId === null);
+      if (activeRoomId === null) {
+        await enterOverview();
+      } else {
+        await enterRoom(activeRoomId);
+      }
+      return { topologyChanged: true };
+    }
+
     rooms = nextRooms;
     for (const id of paletteChangedIds) {
       await rebuildRoom(id);
     }
+    return { topologyChanged: false };
   }
 
   /**
@@ -418,8 +476,15 @@ export function createRoomManager({
 
   return {
     houseGroup,
-    doors,
-    overviewLayer,
+    get doors() {
+      return doors;
+    },
+    get overviewLayer() {
+      return overviewLayer;
+    },
+    getDoors: () => doors,
+    getOverviewLayer: () => overviewLayer,
+    getRooms: () => rooms,
     enterOverview,
     enterRoom,
     setShowcaseData,

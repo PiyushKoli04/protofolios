@@ -10,14 +10,13 @@ import { detectInitialQualityTier } from './engine/qualityTier.js';
 import { createEngineRenderer } from './engine/renderer.js';
 import { useStationCamera } from './engine/stationCamera.js';
 import {
+  computeHouseDoors,
   computeHouseOverviewPose,
-  createDefaultHouseLayout,
   getRoomWorldPosition,
   getSteppedRoomId,
 } from './house/houseLayout.js';
+import { HOUSE_PRESETS, instantiateHousePreset } from './house/housePresets.js';
 import { createRoomManager } from './house/roomManager.js';
-import artistStudioTemplate from './rooms/artistStudio/index.js';
-import gamerDenTemplate from './rooms/gamerDen/index.js';
 import loungeTemplate from './rooms/lounge/index.js';
 import { createEditorToolbar } from './ui/editorToolbar.js';
 import { createInventoryDrawer } from './ui/inventoryDrawer.js';
@@ -26,6 +25,7 @@ import { createLoadingOverlay } from './ui/loadingOverlay.js';
 import { createMiniMap } from './ui/miniMap.js';
 import { createMoodPicker } from './ui/moodPicker.js';
 import { createPresetBar } from './ui/presetBar.js';
+import { createPresetSwitcher } from './ui/presetSwitcher.js';
 import { createRoomSwitcher } from './ui/roomSwitcher.js';
 import { createToast } from './ui/toast.js';
 
@@ -35,71 +35,23 @@ const loadingOverlay = createLoadingOverlay();
 const appRoot = /** @type {HTMLElement} */ (document.getElementById('app'));
 const canvas = /** @type {HTMLCanvasElement} */ (document.getElementById('scene-canvas'));
 
-/**
- * Builds the default sample item dictionary and initial placements for all 3 rooms.
- */
-function buildDefaultSampleShowcase() {
-  /** @type {Record<string, import('./core/store.js').ShowcaseItem>} */
-  const items = {
-    'sample-horizon-frame': {
-      id: 'sample-horizon-frame',
-      type: 'Frame',
-      title: 'Golden Horizon Study',
-      description:
-        'Sample framed artwork mounted in the Lounge gallery slot. Click Back or press Escape to return to the room view.',
-      tags: ['Sample', 'Illustration', 'Warm Light'],
-      media: { kind: 'none' },
-      meta: { accent: '#e48d57' },
-      sample: true,
-      status: 'ready',
-    },
-  };
-
-  /** @type {import('./core/store.js').Placement[]} */
-  const placements = [
-    {
-      itemId: 'sample-horizon-frame',
-      roomId: 'lounge',
-      slotId: 'wallMain',
-      scale: 'M',
-    },
-  ];
-
-  for (const item of gamerDenTemplate.defaultSampleItems) {
-    items[item.id] = item;
-  }
-  for (const p of gamerDenTemplate.defaultPlacements) {
-    placements.push({ roomId: 'gamer-den', slotId: p.slotId, itemId: p.itemId });
-  }
-
-  for (const item of artistStudioTemplate.defaultSampleItems) {
-    items[item.id] = item;
-  }
-  for (const p of artistStudioTemplate.defaultPlacements) {
-    placements.push({ roomId: 'artist-studio', slotId: p.slotId, itemId: p.itemId });
-  }
-
-  return { items, placements };
-}
-
 async function boot() {
   loadingOverlay.setProgress(22, 'Initializing WebGL house...');
 
-  const defaultRooms = createDefaultHouseLayout();
+  const starterPreset = instantiateHousePreset(HOUSE_PRESETS[0].id);
   const draft = loadDraft();
-  const initialRooms = draft?.rooms && draft.rooms.length > 0 ? draft.rooms : defaultRooms;
+  const initialRooms = draft?.rooms && draft.rooms.length > 0 ? draft.rooms : starterPreset.rooms;
   const isMobileViewport = () => window.innerWidth <= 640;
   const overviewInfo = computeHouseOverviewPose(initialRooms, isMobileViewport());
-  const sampleData = buildDefaultSampleShowcase();
   const initialItems =
-    draft?.items && Object.keys(draft.items).length > 0 ? draft.items : sampleData.items;
+    draft?.items && Object.keys(draft.items).length > 0 ? draft.items : starterPreset.items;
   const initialPlacements = Array.isArray(draft?.placements)
     ? draft.placements
-    : sampleData.placements;
+    : starterPreset.placements;
   const initialMood = /** @type {import('./core/store.js').RoomMood} */ (
     draft?.mood === 'golden' || draft?.mood === 'sunset' || draft?.mood === 'night'
       ? draft.mood
-      : 'golden'
+      : starterPreset.mood
   );
   const initialLampsOn = typeof draft?.lampsOn === 'boolean' ? draft.lampsOn : true;
 
@@ -156,6 +108,8 @@ async function boot() {
   let editorToolbar;
   /** @type {ReturnType<typeof createInventoryDrawer>} */
   let inventoryDrawer;
+  /** @type {ReturnType<typeof createPresetSwitcher>} */
+  let presetSwitcher;
   /** @type {ReturnType<typeof createRouter>} */
   let router;
   /** @type {string | null} */
@@ -167,8 +121,8 @@ async function boot() {
 
   const editorController = createEditorController({
     store,
-    defaultItems: sampleData.items,
-    defaultPlacements: sampleData.placements,
+    defaultItems: starterPreset.items,
+    defaultPlacements: starterPreset.placements,
     onAutosaveState: (status, detail) => editorToolbar?.setAutosaveStatus(status, detail),
   });
 
@@ -443,6 +397,19 @@ async function boot() {
   });
   inventoryDrawer.mount(appRoot);
 
+  presetSwitcher = createPresetSwitcher({
+    presets: HOUSE_PRESETS,
+    initialPresetId: HOUSE_PRESETS[0].id,
+    onSelectPreset: (presetId) => {
+      const snap = editorController.applyHousePreset(presetId);
+      atmosphere.setMood(snap.mood);
+      moodPicker.setMood(snap.mood);
+      router.navigateToOverview();
+      toast.show(`Loaded house preset: ${snap.preset.name}`);
+    },
+  });
+  presetSwitcher.mount(appRoot);
+
   function syncEditorUI() {
     const s = store.getState();
     const active = roomManager.getActiveRoom();
@@ -468,24 +435,29 @@ async function boot() {
   }
 
   const unsubStore = store.subscribe((next, prev) => {
-    if (next.rooms !== prev.rooms && next.rooms) {
-      roomSwitcher.setRooms(next.rooms);
-      miniMap.setRooms(next.rooms);
-      void roomManager.setRooms(next.rooms).then(() => {
-        refreshSlotGuides();
-        syncEditorUI();
-      });
-      const activeId = roomManager.getActiveRoom()?.roomConfig.id;
-      const renamedActive = activeId ? next.rooms.find((r) => r.id === activeId) : null;
-      if (renamedActive && stationCamera.getMode() !== 'overview') {
-        moodPicker.setTitle(`Lobby · ${renamedActive.name}`);
-      }
-    }
-
     if (next.items !== prev.items || next.placements !== prev.placements) {
       const animKey = pendingAnimateKey;
       pendingAnimateKey = undefined;
       roomManager.setShowcaseData(next.items, next.placements, { animateKey: animKey });
+    }
+
+    if (next.rooms !== prev.rooms && next.rooms) {
+      const nextRooms = next.rooms;
+      roomSwitcher.setRooms(nextRooms);
+      miniMap.setLayout(nextRooms, computeHouseDoors(nextRooms));
+      void roomManager.setRooms(nextRooms).then((res) => {
+        if (res.topologyChanged && stationCamera.getMode() === 'overview') {
+          const ov = computeHouseOverviewPose(nextRooms, isMobileViewport());
+          stationCamera.enterOverview(ov.cameraPose);
+        }
+        refreshSlotGuides();
+        syncEditorUI();
+      });
+      const activeId = roomManager.getActiveRoom()?.roomConfig.id;
+      const renamedActive = activeId ? nextRooms.find((r) => r.id === activeId) : null;
+      if (renamedActive && stationCamera.getMode() !== 'overview') {
+        moodPicker.setTitle(`Lobby · ${renamedActive.name}`);
+      }
     }
 
     if (
@@ -671,6 +643,7 @@ async function boot() {
       inspector.unmount();
       editorToolbar.unmount();
       inventoryDrawer.unmount();
+      presetSwitcher.unmount();
       editorController.dispose();
       toast.unmount();
       roomManager.dispose();

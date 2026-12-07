@@ -1,6 +1,7 @@
 // @ts-check
 
 export const ROOM_PITCH = 5.26;
+export const MAX_ROOMS_PER_HOUSE = 6;
 
 /**
  * @typedef {object} HouseRoomConfig
@@ -140,6 +141,31 @@ export function getSteppedRoomId(rooms, currentRoomId, delta) {
   if (idx === -1) return rooms[0].id;
   const nextIdx = (idx + delta + rooms.length) % rooms.length;
   return rooms[nextIdx].id;
+}
+
+/**
+ * Automatically populates `hasDoorOnLeft` and `hasDoorOnBack` flags based on grid neighbors,
+ * and clamps the house layout to `MAX_ROOMS_PER_HOUSE` (6) rooms.
+ * @param {HouseRoomConfig[]} rooms
+ * @returns {HouseRoomConfig[]}
+ */
+export function assignAdjacentDoors(rooms) {
+  const capped = rooms.slice(0, MAX_ROOMS_PER_HOUSE);
+  return capped.map((room) => {
+    const hasLeft = capped.some(
+      (other) =>
+        other.gridPos.row === room.gridPos.row && other.gridPos.col === room.gridPos.col - 1
+    );
+    const hasBack = capped.some(
+      (other) =>
+        other.gridPos.col === room.gridPos.col && other.gridPos.row === room.gridPos.row - 1
+    );
+    return {
+      ...room,
+      hasDoorOnLeft: hasLeft,
+      hasDoorOnBack: hasBack,
+    };
+  });
 }
 
 /**

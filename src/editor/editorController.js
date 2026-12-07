@@ -1,5 +1,6 @@
 // @ts-check
 import { saveDraft } from '../core/draftStorage.js';
+import { buildShowcaseDataForHouse, instantiateHousePreset } from '../house/housePresets.js';
 import { checkRoomQuota, processImageUpload } from '../showcase/inventory.js';
 import { isSlotCompatible } from '../showcase/slotSystem.js';
 
@@ -45,6 +46,45 @@ export const ROOM_PALETTE_VARIANTS = {
       id: 'slate-loft',
       label: 'Slate Loft',
       palette: { wallColor: 0xd9dfe3, slabColor: 0x2e3338, accentLed: 0x8cb8e8 },
+    },
+  ],
+  devDen: [
+    { id: 'slate-walnut', label: 'Slate Walnut', palette: {} },
+    {
+      id: 'obsidian-mint',
+      label: 'Obsidian Mint',
+      palette: { wallColor: 0x1d2329, slabColor: 0x14181d, floorTint: 0xc2b29d },
+    },
+    {
+      id: 'warm-nordic',
+      label: 'Warm Nordic',
+      palette: { wallColor: 0xded9d0, slabColor: 0x44403b, floorTint: 0xead4b3 },
+    },
+  ],
+  garage: [
+    { id: 'workshop-slate', label: 'Workshop Slate', palette: {} },
+    {
+      id: 'pit-crimson',
+      label: 'Pit Crimson',
+      palette: { wallColor: 0xc7c2ba, slabColor: 0x3b2220 },
+    },
+    {
+      id: 'mint-bay',
+      label: 'Mint Steel',
+      palette: { wallColor: 0xcfdad6, slabColor: 0x263235 },
+    },
+  ],
+  certificateHall: [
+    { id: 'museum-ivory', label: 'Museum Ivory', palette: {} },
+    {
+      id: 'archive-sage',
+      label: 'Archive Sage',
+      palette: { wallColor: 0xe2eae2, slabColor: 0x2f3b32, floorTint: 0xdcc49d },
+    },
+    {
+      id: 'obsidian-vault',
+      label: 'Obsidian Vault',
+      palette: { wallColor: 0x2a2c32, trimColor: 0x383a42, slabColor: 0x1b1c20 },
     },
   ],
 };
@@ -200,10 +240,22 @@ export function createEditorController({
     store.setState(
       (draft) => {
         const restoredItems = { ...draft.items };
-        const roomDefaultPlacements = defaultPlacements.filter((p) => p.roomId === roomId);
+        let roomDefaultPlacements = defaultPlacements.filter((p) => p.roomId === roomId);
+        /** @type {Record<string, import('../core/store.js').ShowcaseItem>} */
+        let sourceItems = defaultItems;
+
+        if (roomDefaultPlacements.length === 0) {
+          const roomCfg = (draft.rooms || []).find((r) => r.id === roomId);
+          if (roomCfg) {
+            const tplFallback = buildShowcaseDataForHouse([roomCfg]);
+            roomDefaultPlacements = tplFallback.placements;
+            sourceItems = tplFallback.items;
+          }
+        }
+
         for (const p of roomDefaultPlacements) {
-          if (defaultItems[p.itemId]) {
-            restoredItems[p.itemId] = structuredClone(defaultItems[p.itemId]);
+          if (sourceItems[p.itemId]) {
+            restoredItems[p.itemId] = structuredClone(sourceItems[p.itemId]);
           }
         }
         const others = draft.placements.filter((p) => p.roomId !== roomId);
@@ -216,6 +268,37 @@ export function createEditorController({
       { recordHistory: true }
     );
     scheduleAutosave();
+  }
+
+  /**
+   * Switches the house to one of the curated House Presets (undoable, preserves user uploads in inventory).
+   * @param {string} presetId
+   */
+  function applyHousePreset(presetId) {
+    const snap = instantiateHousePreset(presetId);
+    store.setState(
+      (draft) => {
+        /** @type {Record<string, import('../core/store.js').ShowcaseItem>} */
+        const preservedUploads = {};
+        for (const [id, item] of Object.entries(draft.items)) {
+          if (!item.sample) {
+            preservedUploads[id] = item;
+          }
+        }
+        return {
+          rooms: snap.rooms,
+          activeRoomId: snap.rooms[0]?.id || 'lounge',
+          mood: snap.mood,
+          items: { ...snap.items, ...preservedUploads },
+          placements: snap.placements,
+          activeStationId: null,
+          selectedItemId: null,
+        };
+      },
+      { recordHistory: true }
+    );
+    flushAutosave();
+    return snap;
   }
 
   /**
@@ -328,6 +411,7 @@ export function createEditorController({
     removePlacement,
     updatePlacedItem,
     resetRoomToDefault,
+    applyHousePreset,
     renameRoom,
     setRoomPalette,
     uploadImages,

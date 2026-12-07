@@ -1291,3 +1291,152 @@ body,
     animation: none;
   }
 }
+
+/* ==========================================================================
+   Phase 5: House Presets Trigger & Modal
+   ========================================================================== */
+
+.preset-trigger-btn {
+  position: fixed;
+  top: 68px;
+  right: 132px;
+  z-index: 20;
+  appearance: none;
+  border: 1px solid var(--glass-border);
+  background: var(--glass-bg);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  color: var(--text-main);
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 9px 15px;
+  min-height: 40px;
+  border-radius: 999px;
+  cursor: pointer;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.2);
+  transition:
+    background 0.2s ease,
+    border-color 0.2s ease;
+}
+
+.preset-trigger-btn:hover {
+  background: rgba(255, 240, 220, 0.16);
+}
+
+.preset-trigger-btn:focus-visible,
+.preset-card:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.preset-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(14, 12, 10, 0.56);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.preset-modal-backdrop[hidden] {
+  display: none;
+}
+
+.preset-modal {
+  width: min(560px, 100%);
+  max-height: 85vh;
+  overflow-y: auto;
+  padding: 20px;
+  border-radius: 24px;
+  background: rgba(24, 20, 17, 0.9);
+  border: 1px solid var(--glass-border);
+  box-shadow: 0 28px 64px rgba(0, 0, 0, 0.45);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.preset-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.preset-modal-head h2 {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.preset-modal-sub {
+  font-size: 12.5px;
+  color: var(--text-muted);
+  line-height: 1.45;
+}
+
+.preset-card-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.preset-card {
+  appearance: none;
+  width: 100%;
+  text-align: left;
+  border: 1px solid rgba(255, 232, 198, 0.18);
+  background: rgba(255, 244, 228, 0.06);
+  border-radius: 16px;
+  padding: 13px 15px;
+  color: var(--text-main);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  transition:
+    border-color 0.2s ease,
+    background 0.2s ease;
+}
+
+.preset-card:hover {
+  background: rgba(255, 244, 228, 0.12);
+  border-color: rgba(243, 181, 98, 0.45);
+}
+
+.preset-card.is-active {
+  border-color: rgba(243, 181, 98, 0.8);
+  background: rgba(243, 181, 98, 0.16);
+}
+
+.preset-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 14.5px;
+}
+
+.preset-card-desc {
+  font-size: 12px;
+  color: rgba(255, 244, 228, 0.8);
+  line-height: 1.4;
+}
+
+.preset-rooms-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+@media (max-width: 640px) {
+  .preset-trigger-btn {
+    top: 56px;
+    right: 104px;
+    padding: 7px 11px;
+    min-height: 36px;
+    font-size: 11px;
+  }
+}

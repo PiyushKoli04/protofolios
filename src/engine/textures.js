@@ -958,3 +958,128 @@ export function createMandalaRugTexture(baseHex = '#cabbb2', accentHex = '#9a7e8
   tex.anisotropy = 4;
   return tex;
 }
+
+/**
+ * Generates an original framed award/certificate parchment CanvasTexture.
+ * @param {string} title
+ * @param {number} [seed]
+ * @param {string} [accentHex]
+ */
+export function createCertificateTexture(title, seed = 101, accentHex = '#c59643') {
+  const w = 512;
+  const h = 384;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+
+  // Warm archival paper
+  ctx.fillStyle = '#faf3e4';
+  ctx.fillRect(0, 0, w, h);
+
+  // Subtle corner shading
+  const grad = ctx.createRadialGradient(w * 0.5, h * 0.5, 40, w * 0.5, h * 0.5, 300);
+  grad.addColorStop(0, 'rgba(255,255,255,0.45)');
+  grad.addColorStop(1, 'rgba(218,198,164,0.35)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
+
+  // Outer & inner embossed borders
+  ctx.strokeStyle = accentHex;
+  ctx.lineWidth = 6;
+  ctx.strokeRect(20, 20, w - 40, h - 40);
+  ctx.strokeStyle = '#3b332c';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(30, 30, w - 60, h - 60);
+
+  // Header ornament
+  ctx.fillStyle = accentHex;
+  ctx.font = '700 16px "Segoe UI", sans-serif';
+  ctx.fillText('CERTIFICATE OF RECOGNITION', 120, 82);
+
+  // Title centerpiece
+  ctx.fillStyle = '#25211e';
+  ctx.font = '700 28px Georgia, serif';
+  const cleanTitle = (title || 'Achievement').slice(0, 28);
+  const measured = ctx.measureText(cleanTitle).width;
+  ctx.fillText(cleanTitle, Math.max(48, (w - measured) * 0.5), 165);
+
+  // Decorative signature rules
+  ctx.fillStyle = '#6f655c';
+  const rng = createRng(seed);
+  for (let i = 0; i < 3; i++) {
+    const lineW = 140 + rng() * 140;
+    ctx.fillRect((w - lineW) * 0.5, 206 + i * 24, lineW, 4);
+  }
+
+  // Gold ribbon & seal emblem
+  ctx.fillStyle = accentHex;
+  ctx.beginPath();
+  ctx.moveTo(w - 110, h - 102);
+  ctx.lineTo(w - 124, h - 44);
+  ctx.lineTo(w - 104, h - 56);
+  ctx.lineTo(w - 86, h - 44);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.arc(w - 104, h - 104, 28, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#f9e6b3';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(w - 104, h - 104, 20, 0, Math.PI * 2);
+  ctx.stroke();
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+/**
+ * Generates an epoxy concrete garage floor texture with subtle bay trim lines.
+ * @param {string} [baseHex]
+ * @param {string} [stripeHex]
+ */
+export function createEpoxyFloorTexture(baseHex = '#373c42', stripeHex = '#dfb14b') {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const rng = createRng(709);
+
+  ctx.fillStyle = baseHex;
+  ctx.fillRect(0, 0, size, size);
+
+  // Concrete aggregate speckles
+  for (let i = 0; i < 1600; i++) {
+    const shade = 40 + Math.floor(rng() * 65);
+    ctx.fillStyle = `rgba(${shade}, ${shade + 2}, ${shade + 6}, 0.28)`;
+    ctx.fillRect(rng() * size, rng() * size, 2 + rng() * 3, 2 + rng() * 3);
+  }
+
+  // Subtle floor grid seams
+  ctx.strokeStyle = 'rgba(20, 22, 26, 0.42)';
+  ctx.lineWidth = 3;
+  for (let g = 128; g < size; g += 128) {
+    ctx.beginPath();
+    ctx.moveTo(g, 0);
+    ctx.lineTo(g, size);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(0, g);
+    ctx.lineTo(size, g);
+    ctx.stroke();
+  }
+
+  // Subtle bay guide stripe accent around perimeter
+  ctx.strokeStyle = stripeHex;
+  ctx.lineWidth = 8;
+  ctx.strokeRect(24, 24, size - 48, size - 48);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
