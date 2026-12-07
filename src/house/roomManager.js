@@ -1,5 +1,7 @@
 // @ts-check
 import * as THREE from 'three';
+import { disposeObject3D } from '../engine/helpers.js';
+import { createRoomAvatar, getAvatarAnchor } from '../rooms/_shared/avatar.js';
 import { createSlotSystem } from '../showcase/slotSystem.js';
 import {
   computeHouseDoors,
@@ -43,6 +45,10 @@ export function createRoomManager({
   const houseGroup = new THREE.Group();
   houseGroup.name = 'lobby-house';
   scene.add(houseGroup);
+
+  const hostAvatar = createRoomAvatar();
+  hostAvatar.group.visible = false;
+  houseGroup.add(hostAvatar.group);
 
   let doors = computeHouseDoors(rooms);
   let overviewLayer = createHouseOverviewLayer({ rooms, doors });
@@ -233,6 +239,7 @@ export function createRoomManager({
     }
 
     overviewLayer.setOverviewActive(true);
+    hostAvatar.group.visible = false;
     const { center, halfExtent, cameraPose } = computeHouseOverviewPose(rooms, isMobile);
     atmosphere.focusOverview(center, halfExtent);
 
@@ -284,6 +291,15 @@ export function createRoomManager({
     }
 
     atmosphere.focusRoom(activeInst, worldPos);
+
+    const anchor = getAvatarAnchor(cfg.templateId);
+    hostAvatar.group.position.set(
+      worldPos[0] + anchor.pos[0],
+      worldPos[1] + anchor.pos[1],
+      worldPos[2] + anchor.pos[2]
+    );
+    hostAvatar.group.rotation.y = anchor.rotY;
+    hostAvatar.group.visible = true;
 
     return {
       roomConfig: cfg,
@@ -432,6 +448,9 @@ export function createRoomManager({
     if (activeRoomId) {
       loadedRooms.get(activeRoomId)?.update(dt, elapsed);
       roomSlotSystems.get(activeRoomId)?.update(dt, elapsed);
+      if (hostAvatar.group.visible) {
+        hostAvatar.update(elapsed);
+      }
     }
   }
 
@@ -471,6 +490,7 @@ export function createRoomManager({
     }
     loadedRooms.clear();
     overviewLayer.dispose();
+    disposeObject3D(hostAvatar.group);
     houseGroup.removeFromParent();
   }
 

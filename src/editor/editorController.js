@@ -1,8 +1,22 @@
 // @ts-check
 import { saveDraft } from '../core/draftStorage.js';
+import {
+  assignAdjacentDoors,
+  findNextFreeGridPos,
+  MAX_ROOMS_PER_HOUSE,
+} from '../house/houseLayout.js';
 import { buildShowcaseDataForHouse, instantiateHousePreset } from '../house/housePresets.js';
 import { checkRoomQuota, processImageUpload } from '../showcase/inventory.js';
 import { isSlotCompatible } from '../showcase/slotSystem.js';
+
+const TEMPLATE_DISPLAY_NAMES = /** @type {Record<string, string>} */ ({
+  lounge: 'Lounge',
+  gamerDen: 'Gamer Den',
+  artistStudio: 'Artist Studio',
+  devDen: 'Developer Den',
+  garage: 'Garage',
+  certificateHall: 'Trophy Hall',
+});
 
 /**
  * Curated palette variants (3 per template) that recolor room finishes cleanly.
@@ -302,6 +316,92 @@ export function createEditorController({
   }
 
   /**
+   * Adds a new themed room to the house (up to `MAX_ROOMS_PER_HOUSE = 6`) on the next free grid cell (undoable).
+   * @param {string} templateId
+   * @returns {{ ok: true, room: import('../house/houseLayout.js').HouseRoomConfig } | { ok: false, reason: string }}
+   */
+  function addRoom(templateId) {
+    const state = store.getState();
+    const currentRooms = state.rooms || [];
+    if (currentRooms.length >= MAX_ROOMS_PER_HOUSE) {
+      return { ok: false, reason: `House limit reached (max ${MAX_ROOMS_PER_HOUSE} rooms).` };
+    }
+    const gridPos = findNextFreeGridPos(currentRooms);
+    if (!gridPos) {
+      return { ok: false, reason: 'No open grid coordinates available.' };
+    }
+    const existingIds = new Set(currentRooms.map((r) => r.id));
+    const baseSlug = templateId.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`);
+    let newId = baseSlug;
+    let counter = 2;
+    while (existingIds.has(newId)) {
+      newId = `${baseSlug}-${counter}`;
+      counter += 1;
+    }
+
+    const baseName = TEMPLATE_DISPLAY_NAMES[templateId] || 'Studio Room';
+    const defaultVariant = ROOM_PALETTE_VARIANTS[templateId]?.[0]?.id;
+    /** @type {import('../house/houseLayout.js').HouseRoomConfig} */
+    const newRoom = {
+      id: newId,
+      templateId,
+      name: existingIds.has(baseSlug) ? `${baseName} ${counter - 1}` : baseName,
+      gridPos,
+      paletteVariant: defaultVariant,
+    };
+
+    const nextRooms = assignAdjacentDoors([...currentRooms, newRoom]);
+    const samplePack = buildShowcaseDataForHouse([newRoom]);
+
+    store.setState(
+      (draft) => {
+        const nextItems = { ...draft.items };
+        for (const [id, item] of Object.entries(samplePack.items)) {
+          if (!nextItems[id]) {
+            nextItems[id] = item;
+          }
+        }
+        return {
+          rooms: nextRooms,
+          items: nextItems,
+          placements: [...draft.placements, ...samplePack.placements],
+        };
+      },
+      { recordHistory: true }
+    );
+    flushAutosave();
+    return { ok: true, room: newRoom };
+  }
+
+  /**
+   * Removes an existing room from the house while keeping at least 1 room active (undoable).
+   * @param {string} roomId
+   */
+  function removeRoom(roomId) {
+    const state = store.getState();
+    const currentRooms = state.rooms || [];
+    if (currentRooms.length <= 1) {
+      return { ok: false, reason: 'Your house must have at least 1 room.' };
+    }
+    if (!currentRooms.some((r) => r.id === roomId)) {
+      return { ok: false, reason: 'Room not found.' };
+    }
+
+    const nextRooms = assignAdjacentDoors(currentRooms.filter((r) => r.id !== roomId));
+    store.setState(
+      (draft) => ({
+        rooms: nextRooms,
+        activeRoomId: draft.activeRoomId === roomId ? nextRooms[0].id : draft.activeRoomId,
+        placements: draft.placements.filter((p) => p.roomId !== roomId),
+        activeStationId: null,
+      }),
+      { recordHistory: true }
+    );
+    flushAutosave();
+    return { ok: true };
+  }
+
+  /**
    * Renames a room in the house layout (undoable).
    * @param {string} roomId
    * @param {string} name
@@ -334,10 +434,10 @@ export function createEditorController({
   }
 
   /**
-   * Uploads one or more image files through the client validation & processing pipeline.
+   * Uploads one or more media files (`PNG/JPEG/WebP`, `PDF`, `GLB`, `MP4/WebM`) cleanly.
    * @param {Array<File | { name: string, type: string, size: number }>} files
    * @param {{
-   *   itemType?: 'Frame' | 'Canvas' | 'Screen' | 'Certificate',
+   *   itemType?: string,
    *   ownershipConfirmed: boolean,
    *   processor?: (file: any) => Promise<{ url: string, thumbUrl: string, width: number, height: number }>,
    * }} opts
@@ -358,7 +458,7 @@ export function createEditorController({
 
       const res = await processImageUpload({
         file,
-        itemType: opts.itemType || 'Frame',
+        itemType: /** @type {any} */ (opts.itemType),
         ownershipConfirmed: opts.ownershipConfirmed,
         existingItemCount: existingCount,
         existingBytes,
@@ -412,6 +512,8 @@ export function createEditorController({
     updatePlacedItem,
     resetRoomToDefault,
     applyHousePreset,
+    addRoom,
+    removeRoom,
     renameRoom,
     setRoomPalette,
     uploadImages,

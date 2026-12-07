@@ -6,7 +6,7 @@
  *   onSelectItem: (itemId: string) => void,
  *   onDragStartItem: (itemId: string) => void,
  *   onDragEndItem: () => void,
- *   onUploadFiles: (files: File[], itemType: 'Frame' | 'Canvas' | 'Screen' | 'Certificate', ownershipConfirmed: boolean) => Promise<{ errors: string[] }>,
+ *   onUploadFiles: (files: File[], itemType: string | undefined, ownershipConfirmed: boolean) => Promise<{ errors: string[] }>,
  * }} opts
  */
 export function createInventoryDrawer({
@@ -60,9 +60,7 @@ export function createInventoryDrawer({
   async function handleFiles(fileList) {
     if (!fileList || fileList.length === 0) return;
     const files = Array.from(fileList);
-    const itemType = /** @type {'Frame' | 'Canvas' | 'Screen' | 'Certificate'} */ (
-      uploadTypeSelect?.value || 'Frame'
-    );
+    const itemType = uploadTypeSelect?.value || undefined;
     const confirmed = Boolean(ownershipCheck?.checked);
     renderErrors([]);
     const res = await onUploadFiles(files, itemType, confirmed);
@@ -284,9 +282,13 @@ export function createInventoryDrawer({
     uploadTypeSelect.className = 'upload-type-select';
     uploadTypeSelect.setAttribute('aria-label', 'Upload item type');
     for (const [val, label] of [
+      ['', 'Auto (by file)'],
       ['Frame', 'Wall Frame'],
       ['Canvas', 'Easel Canvas'],
       ['Certificate', 'Certificate'],
+      ['Resume', 'PDF / Resume'],
+      ['Turntable', '3D Model (.glb)'],
+      ['Screen', 'Video / Screen'],
     ]) {
       const opt = document.createElement('option');
       opt.value = val;
@@ -297,11 +299,12 @@ export function createInventoryDrawer({
     const pickBtn = document.createElement('button');
     pickBtn.type = 'button';
     pickBtn.className = 'upload-pick-btn';
-    pickBtn.textContent = '+ Upload Art';
+    pickBtn.textContent = '+ Upload Media';
 
     fileInput = document.createElement('input');
     fileInput.type = 'file';
-    fileInput.accept = '.png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp';
+    fileInput.accept =
+      '.png,.jpg,.jpeg,.webp,.pdf,.glb,.mp4,.webm,image/png,image/jpeg,image/webp,application/pdf,model/gltf-binary,video/mp4,video/webm';
     fileInput.multiple = true;
     fileInput.hidden = true;
 
@@ -322,7 +325,7 @@ export function createInventoryDrawer({
 
     const dropHint = document.createElement('p');
     dropHint.className = 'upload-drop-hint';
-    dropHint.textContent = 'Drop PNG, JPEG, or WebP (max 15 MB, resized <= 2048px)';
+    dropHint.textContent = 'PNG, JPEG, WebP, PDF, GLB, MP4, WebM (<= 15 MB)';
 
     const ownLabel = document.createElement('label');
     ownLabel.className = 'upload-ownership';

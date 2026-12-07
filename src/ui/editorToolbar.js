@@ -10,6 +10,8 @@ import { ROOM_PALETTE_VARIANTS } from '../editor/editorController.js';
  *   onResetRoom: (roomId: string) => void,
  *   onRenameRoom: (roomId: string, name: string) => void,
  *   onPaletteChange: (roomId: string, paletteVariant: string) => void,
+ *   onAddRoom?: (templateId: string) => void,
+ *   onRemoveRoom?: (roomId: string) => void,
  * }} opts
  */
 export function createEditorToolbar({
@@ -19,6 +21,8 @@ export function createEditorToolbar({
   onResetRoom,
   onRenameRoom,
   onPaletteChange,
+  onAddRoom,
+  onRemoveRoom,
 }) {
   /** @type {HTMLButtonElement | null} */
   let toggleBtn = null;
@@ -34,6 +38,12 @@ export function createEditorToolbar({
   let paletteSelect = null;
   /** @type {HTMLButtonElement | null} */
   let resetBtn = null;
+  /** @type {HTMLButtonElement | null} */
+  let removeRoomBtn = null;
+  /** @type {HTMLSelectElement | null} */
+  let addRoomSelect = null;
+  /** @type {HTMLButtonElement | null} */
+  let addRoomBtn = null;
   /** @type {HTMLElement | null} */
   let roomControlsGroup = null;
   /** @type {HTMLElement | null} */
@@ -135,7 +145,51 @@ export function createEditorToolbar({
     resetBtn.addEventListener('click', handleReset);
     cleanups.push(() => resetBtn?.removeEventListener('click', handleReset));
 
-    roomControlsGroup.append(renameLabel, paletteLabel, resetBtn);
+    removeRoomBtn = document.createElement('button');
+    removeRoomBtn.type = 'button';
+    removeRoomBtn.className = 'editor-btn subtle';
+    removeRoomBtn.textContent = 'Remove';
+    removeRoomBtn.title = 'Remove active room from house';
+    const handleRemoveRoom = () => {
+      if (currentRoomId) {
+        onRemoveRoom?.(currentRoomId);
+      }
+    };
+    removeRoomBtn.addEventListener('click', handleRemoveRoom);
+    cleanups.push(() => removeRoomBtn?.removeEventListener('click', handleRemoveRoom));
+
+    roomControlsGroup.append(renameLabel, paletteLabel, resetBtn, removeRoomBtn);
+
+    const addGroup = document.createElement('div');
+    addGroup.className = 'editor-room-controls';
+    addRoomSelect = document.createElement('select');
+    addRoomSelect.className = 'editor-select';
+    addRoomSelect.setAttribute('aria-label', 'New room template');
+    for (const [val, label] of [
+      ['lounge', 'Lounge'],
+      ['devDen', 'Developer Den'],
+      ['gamerDen', 'Gamer Den'],
+      ['artistStudio', 'Artist Studio'],
+      ['certificateHall', 'Trophy Hall'],
+      ['garage', 'Garage'],
+    ]) {
+      const opt = document.createElement('option');
+      opt.value = val;
+      opt.textContent = label;
+      addRoomSelect.appendChild(opt);
+    }
+    addRoomBtn = document.createElement('button');
+    addRoomBtn.type = 'button';
+    addRoomBtn.className = 'editor-btn';
+    addRoomBtn.textContent = '+ Room';
+    const handleAddRoom = () => {
+      if (addRoomSelect) {
+        onAddRoom?.(addRoomSelect.value);
+      }
+    };
+    addRoomBtn.addEventListener('click', handleAddRoom);
+    cleanups.push(() => addRoomBtn?.removeEventListener('click', handleAddRoom));
+    addGroup.append(addRoomSelect, addRoomBtn);
 
     overviewHint = document.createElement('span');
     overviewHint.className = 'editor-overview-hint';
@@ -146,7 +200,7 @@ export function createEditorToolbar({
     autosavePill.className = 'autosave-pill';
     autosavePill.textContent = 'Draft ready';
 
-    bar.append(undoBtn, redoBtn, roomControlsGroup, overviewHint, autosavePill);
+    bar.append(undoBtn, redoBtn, roomControlsGroup, addGroup, overviewHint, autosavePill);
     root.appendChild(bar);
   }
 
@@ -156,10 +210,11 @@ export function createEditorToolbar({
    *   editMode: boolean,
    *   canUndo: boolean,
    *   canRedo: boolean,
+   *   roomCount?: number,
    *   activeRoom: import('../house/houseLayout.js').HouseRoomConfig | null,
    * }} info
    */
-  function update({ editMode, canUndo, canRedo, activeRoom }) {
+  function update({ editMode, canUndo, canRedo, roomCount = 1, activeRoom }) {
     if (!bar || !toggleBtn) return;
     toggleBtn.textContent = editMode ? 'Preview' : 'Edit House';
     toggleBtn.classList.toggle('active', editMode);
@@ -167,6 +222,9 @@ export function createEditorToolbar({
 
     if (undoBtn) undoBtn.disabled = !canUndo;
     if (redoBtn) redoBtn.disabled = !canRedo;
+    if (addRoomBtn) addRoomBtn.disabled = roomCount >= 6;
+    if (addRoomSelect) addRoomSelect.disabled = roomCount >= 6;
+    if (removeRoomBtn) removeRoomBtn.disabled = roomCount <= 1;
 
     currentRoomId = activeRoom ? activeRoom.id : null;
     if (roomControlsGroup && overviewHint) {
@@ -235,6 +293,9 @@ export function createEditorToolbar({
     renameInput = null;
     paletteSelect = null;
     resetBtn = null;
+    removeRoomBtn = null;
+    addRoomSelect = null;
+    addRoomBtn = null;
     roomControlsGroup = null;
     overviewHint = null;
     autosavePill = null;

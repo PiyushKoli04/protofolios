@@ -139,6 +139,16 @@ export function createItemInspector({ onClose, onUpdateItem, onRemovePlacement }
         card.appendChild(tagRow);
       }
 
+      if (item.media?.kind === 'pdf' && item.media.url) {
+        const pdfBtn = document.createElement('a');
+        pdfBtn.className = 'inspector-link-btn';
+        pdfBtn.href = item.media.url;
+        pdfBtn.target = '_blank';
+        pdfBtn.rel = 'noopener noreferrer';
+        pdfBtn.textContent = 'View PDF Document ↗';
+        card.appendChild(pdfBtn);
+      }
+
       if (item.link?.url) {
         const linkBtn = document.createElement('a');
         linkBtn.className = 'inspector-link-btn';

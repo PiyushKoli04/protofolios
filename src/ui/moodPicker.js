@@ -7,9 +7,16 @@
  *   initialLampsOn: boolean,
  *   onMoodSelect: (mood: string, label: string) => void,
  *   onLampsToggle: (nextOn: boolean) => void,
+ *   onSoundToggle?: (nextSound: boolean) => void,
  * }} opts
  */
-export function createMoodPicker({ initialMood, initialLampsOn, onMoodSelect, onLampsToggle }) {
+export function createMoodPicker({
+  initialMood,
+  initialLampsOn,
+  onMoodSelect,
+  onLampsToggle,
+  onSoundToggle,
+}) {
   /** @type {HTMLElement | null} */
   let container = null;
   /** @type {HTMLElement | null} */
@@ -83,7 +90,23 @@ export function createMoodPicker({ initialMood, initialLampsOn, onMoodSelect, on
     lampsBtn.addEventListener('click', onLampClick);
     cleanups.push(() => lampsBtn.removeEventListener('click', onLampClick));
 
-    actions.append(pillGroup, lampsBtn);
+    let soundOn = false;
+    const soundBtn = document.createElement('button');
+    soundBtn.className = 'icon-btn';
+    soundBtn.id = 'toggle-sound-btn';
+    soundBtn.title = 'Toggle Cozy Ambient Sound';
+    soundBtn.setAttribute('aria-pressed', 'false');
+    soundBtn.textContent = 'Sound: Off';
+    const onSoundClick = () => {
+      soundOn = !soundOn;
+      soundBtn.textContent = `Sound: ${soundOn ? 'On' : 'Off'}`;
+      soundBtn.setAttribute('aria-pressed', String(soundOn));
+      onSoundToggle?.(soundOn);
+    };
+    soundBtn.addEventListener('click', onSoundClick);
+    cleanups.push(() => soundBtn.removeEventListener('click', onSoundClick));
+
+    actions.append(pillGroup, lampsBtn, soundBtn);
     container.append(badge, actions);
     root.appendChild(container);
     setMoodState = (nextMood) => {

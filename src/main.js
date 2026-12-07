@@ -9,6 +9,7 @@ import { createRouter, parseTargetUsername } from './core/router.js';
 import { createStore } from './core/store.js';
 import { createEditorController } from './editor/editorController.js';
 import { createHouseAtmosphere } from './engine/atmosphere.js';
+import { createCozyAudio } from './engine/cozyAudio.js';
 import { createPicker } from './engine/picking.js';
 import { detectInitialQualityTier } from './engine/qualityTier.js';
 import { createEngineRenderer } from './engine/renderer.js';
@@ -194,6 +195,7 @@ async function boot() {
     defaultPlacements: starterPreset.placements,
     onAutosaveState: (status, detail) => editorToolbar?.setAutosaveStatus(status, detail),
   });
+  const cozyAudio = createCozyAudio();
 
   function refreshSlotGuides() {
     const s = store.getState();
@@ -225,6 +227,7 @@ async function boot() {
     }
     activeDragItemId = null;
     refreshSlotGuides();
+    cozyAudio.playChime('snap');
     toast.show('Item placed in slot');
     return true;
   }
@@ -336,6 +339,11 @@ async function boot() {
       editorController.flushAutosave();
       toast.show(nextOn ? 'All cozy lights on' : 'All cozy lights off');
     },
+    onSoundToggle: (nextSound) => {
+      cozyAudio.setEnabled(nextSound);
+      if (nextSound) cozyAudio.playChime('ui');
+      toast.show(nextSound ? 'Cozy soundscape on' : 'Cozy soundscape muted');
+    },
   });
   moodPicker.mount(appRoot);
 
@@ -425,6 +433,25 @@ async function boot() {
     },
     onPaletteChange: (roomId, variant) => {
       editorController.setRoomPalette(roomId, variant);
+    },
+    onAddRoom: (templateId) => {
+      const res = editorController.addRoom(templateId);
+      if ('room' in res) {
+        cozyAudio.playChime('door');
+        toast.show(`Added ${res.room.name} to house`);
+        router.navigateToRoom(res.room.id);
+      } else {
+        toast.show(res.reason);
+      }
+    },
+    onRemoveRoom: (roomId) => {
+      const res = editorController.removeRoom(roomId);
+      if (res.ok) {
+        toast.show('Removed room from house');
+        router.navigateToOverview();
+      } else {
+        toast.show(res.reason || 'Cannot remove room');
+      }
     },
   });
   editorToolbar.mount(appRoot);
@@ -647,6 +674,7 @@ async function boot() {
       editMode: Boolean(s.editMode),
       canUndo: store.canUndo(),
       canRedo: store.canRedo(),
+      roomCount: (s.rooms || initialRooms).length,
       activeRoom: activeCfg,
     });
 
@@ -751,10 +779,20 @@ async function boot() {
         const currentId = roomManager.getActiveRoom()?.roomConfig.id;
         const targetRoomId = currentId === roomA ? roomB : roomA;
         const currentRooms = store.getState().rooms || initialRooms;
+        cozyAudio.playChime('door');
         toast.show(
           `Entering ${currentRooms.find((r) => r.id === targetRoomId)?.name || targetRoomId}`
         );
         router.navigateToRoom(targetRoomId);
+        return;
+      }
+
+      if (hit.interactiveId === 'interactive-avatar') {
+        const activeRoomName = roomManager.getActiveRoom()?.roomConfig.name || 'this studio';
+        cozyAudio.playChime('ui');
+        toast.show(
+          `Host: Welcome to ${activeRoomName}! Click any frame, screen, or object to inspect.`
+        );
         return;
       }
 
@@ -882,6 +920,7 @@ async function boot() {
       simpleView.unmount();
       onboardingModal.unmount();
       visitorExitBtn?.remove();
+      cozyAudio.dispose();
       editorController.dispose();
       toast.unmount();
       roomManager.dispose();

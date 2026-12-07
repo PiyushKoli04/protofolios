@@ -1,6 +1,6 @@
 // @ts-check
 import * as THREE from 'three';
-import { enableShadows, mergeStaticMeshes } from '../engine/helpers.js';
+import { disposeObject3D, enableShadows, mergeStaticMeshes } from '../engine/helpers.js';
 import {
   createCanvasPaintingTexture,
   createCertificateTexture,
@@ -215,6 +215,28 @@ function buildScreenMesh(item, slotDef) {
   group.add(plane);
 
   attachImageUpgradeIfNeeded(item, screenMat);
+  if (item.media.kind === 'video' && item.media.url && typeof document !== 'undefined') {
+    try {
+      const video = document.createElement('video');
+      video.src = item.media.url;
+      video.muted = true;
+      video.loop = true;
+      video.playsInline = true;
+      video.crossOrigin = 'anonymous';
+      if (typeof video.play === 'function') {
+        void video.play().catch(() => {});
+      }
+      const vTex = new THREE.VideoTexture(video);
+      vTex.colorSpace = THREE.SRGBColorSpace;
+      const prevMap = screenMat.map;
+      screenMat.map = vTex;
+      screenMat.emissiveMap = vTex;
+      screenMat.needsUpdate = true;
+      prevMap?.dispose();
+    } catch {
+      // Keep procedural fallback screen if video texture is unsupported in environment
+    }
+  }
   enableShadows(group, true, true);
   tagInteractive(group, item.id, slotDef.id);
   return group;
@@ -222,6 +244,7 @@ function buildScreenMesh(item, slotDef) {
 
 /**
  * Builds an animated rotating turntable sculpture for Pedestal slots.
+ * Upgrades asynchronously to custom uploaded `.glb` 3D models when running in a browser.
  * @param {import('../core/store.js').ShowcaseItem} item
  * @param {import('../rooms/lounge/index.js').SlotDefinition} slotDef
  */
@@ -255,6 +278,56 @@ function buildTurntableMesh(item, slotDef) {
 
   spinner.add(torso, ring);
   group.add(spinner);
+
+  if (item.media.kind === 'glb' && item.media.url && typeof window !== 'undefined') {
+    const glbUrl = item.media.url;
+    void import('three/examples/jsm/loaders/GLTFLoader.js')
+      .then(({ GLTFLoader }) => {
+        const loader = new GLTFLoader();
+        loader.load(glbUrl, (gltf) => {
+          if (!spinner.parent) return;
+          const model = gltf.scene;
+          let tris = 0;
+          model.traverse((obj) => {
+            const m = /** @type {THREE.Mesh} */ (obj);
+            if (m.isMesh && m.geometry) {
+              const idx = m.geometry.getIndex();
+              const pos = m.geometry.getAttribute('position');
+              if (pos) tris += idx ? idx.count / 3 : pos.count / 3;
+            }
+          });
+          if (tris > 35_000) {
+            disposeObject3D(model);
+            return;
+          }
+          const box = new THREE.Box3().setFromObject(model);
+          const size = new THREE.Vector3();
+          const center = new THREE.Vector3();
+          box.getSize(size);
+          box.getCenter(center);
+          const maxDim = Math.max(size.x, size.y, size.z, 0.001);
+          const normScale = 0.24 / maxDim;
+          model.scale.setScalar(normScale);
+          model.position.set(
+            -center.x * normScale,
+            -box.min.y * normScale + 0.01,
+            -center.z * normScale
+          );
+
+          while (spinner.children.length > 0) {
+            const child = spinner.children[0];
+            spinner.remove(child);
+            disposeObject3D(child);
+          }
+          spinner.add(model);
+          enableShadows(model, true, true);
+          tagInteractive(group, item.id, slotDef.id);
+        });
+      })
+      .catch(() => {
+        // Keep procedural turntable sculpture fallback cleanly
+      });
+  }
 
   enableShadows(group, true, true);
   tagInteractive(group, item.id, slotDef.id);
@@ -427,9 +500,10 @@ function buildTrophyMesh(item, slotDef, opts = {}) {
  */
 function buildBookOrLinkMesh(item, slotDef) {
   const group = new THREE.Group();
+  const isPdfOrResume = item.type === 'Resume' || item.media?.kind === 'pdf';
   const coverMat = new THREE.MeshStandardMaterial({
-    color: item.type === 'LinkObject' ? 0xd9734e : 0x566c63,
-    roughness: 0.58,
+    color: isPdfOrResume ? 0x8f2e34 : item.type === 'LinkObject' ? 0xd9734e : 0x566c63,
+    roughness: 0.52,
   });
   const pagesMat = new THREE.MeshStandardMaterial({ color: 0xf4ead8, roughness: 0.9 });
 

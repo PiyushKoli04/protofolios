@@ -12,7 +12,8 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "prerender": "node apps/prerender/cli.js"
   },
   "dependencies": {
     "three": "0.174.0"

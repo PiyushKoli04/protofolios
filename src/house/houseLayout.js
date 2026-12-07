@@ -169,6 +169,30 @@ export function assignAdjacentDoors(rooms) {
 }
 
 /**
+ * Finds the next available `{ col, row }` slot on a `3x2` grid, prioritizing cells
+ * orthogonally adjacent to existing rooms.
+ * @param {HouseRoomConfig[]} rooms
+ * @returns {{ col: number, row: number } | null}
+ */
+export function findNextFreeGridPos(rooms) {
+  if (rooms.length >= MAX_ROOMS_PER_HOUSE) return null;
+  const occupied = new Set(rooms.map((r) => `${r.gridPos.col},${r.gridPos.row}`));
+  /** @type {Array<{ col: number, row: number }>} */
+  const candidates = [];
+  for (let row = 0; row < 2; row++) {
+    for (let col = 0; col < 3; col++) {
+      if (!occupied.has(`${col},${row}`)) {
+        candidates.push({ col, row });
+      }
+    }
+  }
+  const adjacent = candidates.find((c) =>
+    rooms.some((r) => Math.abs(r.gridPos.col - c.col) + Math.abs(r.gridPos.row - c.row) === 1)
+  );
+  return adjacent || candidates[0] || null;
+}
+
+/**
  * Default Phase 3 house layout: Lounge hub + Gamer Den + Artist Studio connected via hallway doors.
  * @returns {HouseRoomConfig[]}
  */
