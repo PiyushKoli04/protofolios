@@ -1,12 +1,35 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Cozy Isometric 3D Room</title>
+    <link rel="stylesheet" href="./src/styles.css" />
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "./node_modules/three/build/three.module.js",
+          "three/examples/jsm/": "./node_modules/three/examples/jsm/"
+        }
+      }
+    </script>
   </head>
   <body>
     <div id="app">
+      <div id="loading-screen" class="loading-screen" role="status" aria-live="polite">
+        <div class="loading-card">
+          <div class="loading-orb" aria-hidden="true">
+            <div class="loading-orb-core"></div>
+          </div>
+          <h1 class="loading-title">Cozy Studio 3D</h1>
+          <p id="loading-status" class="loading-status">Warming up the studio...</p>
+          <div class="loading-track" aria-hidden="true">
+            <div id="loading-bar" class="loading-bar"></div>
+          </div>
+          <p id="loading-help" class="loading-help" hidden></p>
+        </div>
+      </div>
+
       <canvas id="scene-canvas" aria-label="Interactive 3D Cozy Study Room"></canvas>
 
       <!-- Subtle floating HUD -->
@@ -22,7 +45,12 @@
             <button class="pill-btn" data-mood="sunset">Warm Sunset</button>
             <button class="pill-btn" data-mood="night">Cozy Night</button>
           </div>
-          <button class="icon-btn" id="toggle-lamps-btn" title="Toggle Lamps & LEDs" aria-pressed="true">
+          <button
+            class="icon-btn"
+            id="toggle-lamps-btn"
+            title="Toggle Lamps & LEDs"
+            aria-pressed="true"
+          >
             Lamps: On
           </button>
         </div>
@@ -36,14 +64,32 @@
           <button class="preset-btn" data-view="nook">Shelf Nook</button>
         </div>
         <p class="hint-text">
-          Drag to orbit · Scroll to zoom · Right-drag to pan · Click lamps, candle, or monitor to interact
+          Drag to orbit · Scroll to zoom · Right-drag to pan · Click lamps, candle, or monitor to
+          interact
         </p>
       </aside>
 
       <div id="toast" class="toast" role="status" aria-live="polite"></div>
     </div>
 
-    <script type="module" src="/src/main.js"></script>
+    <script>
+      window.__LOBBY_BOOTED__ = false;
+      window.setTimeout(function () {
+        if (window.__LOBBY_BOOTED__) return;
+        var statusEl = document.getElementById('loading-status');
+        var helpEl = document.getElementById('loading-help');
+        if (statusEl) {
+          statusEl.textContent = 'Waiting for WebGL module loader...';
+        }
+        if (helpEl) {
+          helpEl.hidden = false;
+          helpEl.textContent =
+            window.location.protocol === 'file:'
+              ? 'Opening raw index.html over file:// blocks ES modules. Open dist/index.html instead, or run "pnpm dev".'
+              : 'Module failed to start. Run "pnpm dev" or open the built dist/index.html file.';
+        }
+      }, 2000);
+    </script>
+    <script type="module" src="./src/main.js"></script>
   </body>
 </html>
-

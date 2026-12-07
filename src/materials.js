@@ -261,4 +261,3 @@ export function createMaterialPalette() {
     soil,
   };
 }
-

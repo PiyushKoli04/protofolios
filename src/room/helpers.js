@@ -57,10 +57,7 @@ export function createBook(thickness = 0.036, height = 0.22, depth = 0.16, cover
   group.add(pages);
 
   // Spine facing +Z (outward toward room viewer on shelves)
-  const spine = new THREE.Mesh(
-    new THREE.BoxGeometry(thickness, height, 0.012),
-    coverMat
-  );
+  const spine = new THREE.Mesh(new THREE.BoxGeometry(thickness, height, 0.012), coverMat);
   spine.position.set(0, 0, depth * 0.5 - 0.006);
   group.add(spine);
 
@@ -76,15 +73,7 @@ export function createBook(thickness = 0.036, height = 0.22, depth = 0.16, cover
 }
 
 const BOOK_PALETTE = [
-  0xd9cfc2,
-  0x6b5648,
-  0x8b4c39,
-  0x4f6158,
-  0xc8a97e,
-  0x363438,
-  0xa4795d,
-  0x6f7c85,
-  0xe4d6c4,
+  0xd9cfc2, 0x6b5648, 0x8b4c39, 0x4f6158, 0xc8a97e, 0x363438, 0xa4795d, 0x6f7c85, 0xe4d6c4,
 ];
 
 /**
@@ -104,7 +93,11 @@ export function createBookRow(count = 7, maxW = 0.36, baseH = 0.22, depth = 0.16
     const book = createBook(thick, h, d, color);
 
     const lean = i === count - 1 && rng() > 0.35 ? -0.14 : (rng() - 0.5) * 0.03;
-    book.position.set(cursor + thick * 0.5 + (lean < 0 ? 0.015 : 0), h * 0.5, (rng() - 0.5) * 0.018);
+    book.position.set(
+      cursor + thick * 0.5 + (lean < 0 ? 0.015 : 0),
+      h * 0.5,
+      (rng() - 0.5) * 0.018
+    );
     book.rotation.z = lean;
     group.add(book);
     cursor += thick + 0.004;
@@ -270,4 +263,3 @@ export function createSucculentPlant(potMat, leafMat, soilMat, seed = 555) {
 
   return enableShadows(group);
 }
-

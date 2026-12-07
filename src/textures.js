@@ -137,9 +137,7 @@ export function createWalnutWoodTexture(baseRgb = [132, 86, 54], seed = 202) {
     const y = rng() * size;
     const dark = rng() > 0.3;
     const alpha = 0.04 + rng() * 0.1;
-    ctx.strokeStyle = dark
-      ? `rgba(48, 26, 12, ${alpha})`
-      : `rgba(198, 146, 102, ${alpha * 0.7})`;
+    ctx.strokeStyle = dark ? `rgba(48, 26, 12, ${alpha})` : `rgba(198, 146, 102, ${alpha * 0.7})`;
     ctx.lineWidth = 1 + rng() * 2.5;
     ctx.beginPath();
     ctx.moveTo(0, y);
@@ -247,14 +245,8 @@ export function createBrickTextures() {
 
       // Subtle brick surface mottling
       for (let s = 0; s < 14; s++) {
-        cCtx.fillStyle =
-          rng() > 0.5 ? 'rgba(42, 18, 12, 0.14)' : 'rgba(165, 96, 68, 0.12)';
-        cCtx.fillRect(
-          bx + rng() * (bw - 10),
-          by + rng() * (bh - 6),
-          6 + rng() * 16,
-          3 + rng() * 8
-        );
+        cCtx.fillStyle = rng() > 0.5 ? 'rgba(42, 18, 12, 0.14)' : 'rgba(165, 96, 68, 0.12)';
+        cCtx.fillRect(bx + rng() * (bw - 10), by + rng() * (bh - 6), 6 + rng() * 16, 3 + rng() * 8);
       }
 
       // Highlight top lip on bump
@@ -336,7 +328,7 @@ export function createMeshFabricTexture() {
 
   ctx.fillStyle = '#a8a298';
   for (let y = 0; y < size; y += 4) {
-    for (let x = (y % 8 === 0 ? 0 : 2); x < size; x += 4) {
+    for (let x = y % 8 === 0 ? 0 : 2; x < size; x += 4) {
       ctx.fillRect(x, y, 2, 2);
     }
   }
@@ -514,7 +506,15 @@ export function createMonitorDisplayTexture() {
 
     // Bottom Dock Bar
     drawCard(410, 468, 460, 48, 0.38);
-    const dockColors = ['#f6b467', '#89c4f4', '#a7e3a1', '#f398b2', '#d7b2f8', '#ffdf8c', '#98e2d8'];
+    const dockColors = [
+      '#f6b467',
+      '#89c4f4',
+      '#a7e3a1',
+      '#f398b2',
+      '#d7b2f8',
+      '#ffdf8c',
+      '#98e2d8',
+    ];
     for (let i = 0; i < dockColors.length; i++) {
       ctx.fillStyle = dockColors[i];
       ctx.beginPath();
@@ -610,7 +610,10 @@ export function createCubeBotFaceTexture() {
 /**
  * Soft radial gradient texture used for studio ground contact shadow & dust particles.
  */
-export function createRadialGlowTexture(innerColor = 'rgba(255, 226, 178, 1)', outerColor = 'rgba(255, 226, 178, 0)') {
+export function createRadialGlowTexture(
+  innerColor = 'rgba(255, 226, 178, 1)',
+  outerColor = 'rgba(255, 226, 178, 0)'
+) {
   const size = 256;
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = size;
@@ -691,4 +694,3 @@ export function createLinearWashTexture() {
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
-

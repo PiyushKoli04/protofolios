@@ -252,8 +252,7 @@ export function buildAtmosphere(scene, mats, lightsRegistry) {
     // Gentle organic candle flicker & subtle floating dust motes
     if (lampsOn) {
       const boost = MOODS[currentMood].lampBoost;
-      const flicker =
-        1.0 + Math.sin(elapsed * 5.2) * 0.06 + Math.sin(elapsed * 11.7) * 0.04;
+      const flicker = 1.0 + Math.sin(elapsed * 5.2) * 0.06 + Math.sin(elapsed * 11.7) * 0.04;
       lightsRegistry.candleLight.intensity = 1.2 * boost * flicker;
     }
 
@@ -278,4 +277,3 @@ export function buildAtmosphere(scene, mats, lightsRegistry) {
     update,
   };
 }
-

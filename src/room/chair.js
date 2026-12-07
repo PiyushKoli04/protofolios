@@ -10,17 +10,11 @@ export function buildErgonomicChair(mats) {
   const chair = new THREE.Group();
 
   // 1. 5-Star Chrome Base & Casters
-  const hub = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.048, 0.055, 0.06, 18),
-    mats.chrome
-  );
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.055, 0.06, 18), mats.chrome);
   hub.position.y = 0.11;
   chair.add(hub);
 
-  const lift = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.028, 0.032, 0.34, 16),
-    mats.chrome
-  );
+  const lift = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.032, 0.34, 16), mats.chrome);
   lift.position.y = 0.29;
   chair.add(lift);
 
@@ -32,19 +26,13 @@ export function buildErgonomicChair(mats) {
     armPivot.rotation.y = angle;
 
     // Tapered chrome leg spoke
-    const spoke = new THREE.Mesh(
-      new THREE.BoxGeometry(0.034, 0.026, 0.31),
-      mats.chrome
-    );
+    const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.026, 0.31), mats.chrome);
     spoke.position.set(0, 0.095, 0.155);
     spoke.rotation.x = 0.12;
     armPivot.add(spoke);
 
     // Caster wheel stem + wheel
-    const wheel = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.026, 0.026, 0.028, 14),
-      casterMat
-    );
+    const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.028, 14), casterMat);
     wheel.rotation.z = Math.PI * 0.5;
     wheel.position.set(0, 0.028, 0.29);
     armPivot.add(wheel);
@@ -53,24 +41,15 @@ export function buildErgonomicChair(mats) {
   }
 
   // 2. Seat Mechanism + Contoured Mesh Seat Cushion (sitter faces local -Z)
-  const mech = new THREE.Mesh(
-    new THREE.BoxGeometry(0.22, 0.06, 0.24),
-    mats.chairFrame
-  );
+  const mech = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.06, 0.24), mats.chairFrame);
   mech.position.set(0, 0.45, 0.02);
   chair.add(mech);
 
-  const seatBase = new THREE.Mesh(
-    new THREE.BoxGeometry(0.5, 0.052, 0.47),
-    mats.chairFrame
-  );
+  const seatBase = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.052, 0.47), mats.chairFrame);
   seatBase.position.set(0, 0.495, 0);
   chair.add(seatBase);
 
-  const seatMeshTop = new THREE.Mesh(
-    new THREE.BoxGeometry(0.46, 0.038, 0.43),
-    mats.chairMesh
-  );
+  const seatMeshTop = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.038, 0.43), mats.chairMesh);
   seatMeshTop.position.set(0, 0.52, -0.01);
   chair.add(seatMeshTop);
 
@@ -97,10 +76,7 @@ export function buildErgonomicChair(mats) {
     );
     chair.add(armSupport);
 
-    const armPad = new THREE.Mesh(
-      new THREE.BoxGeometry(0.078, 0.028, 0.25),
-      armPadMat
-    );
+    const armPad = new THREE.Mesh(new THREE.BoxGeometry(0.078, 0.028, 0.25), armPadMat);
     armPad.position.set(side * 0.28, 0.735, -0.02);
     chair.add(armPad);
   });
@@ -135,10 +111,7 @@ export function buildErgonomicChair(mats) {
   chair.add(backFrame);
 
   // Lumbar horizontal bar
-  const lumbarBar = new THREE.Mesh(
-    new THREE.BoxGeometry(0.4, 0.04, 0.026),
-    mats.chairFrame
-  );
+  const lumbarBar = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.04, 0.026), mats.chairFrame);
   lumbarBar.position.set(0, 0.72, 0.25);
   chair.add(lumbarBar);
 
@@ -160,25 +133,16 @@ export function buildErgonomicChair(mats) {
   chair.add(backPanel);
 
   // Contoured Headrest
-  const headStem = new THREE.Mesh(
-    new THREE.BoxGeometry(0.06, 0.14, 0.024),
-    mats.chairFrame
-  );
+  const headStem = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.14, 0.024), mats.chairFrame);
   headStem.position.set(0, 1.2, 0.23);
   chair.add(headStem);
 
-  const headRestFrame = new THREE.Mesh(
-    new THREE.BoxGeometry(0.27, 0.13, 0.034),
-    mats.chairFrame
-  );
+  const headRestFrame = new THREE.Mesh(new THREE.BoxGeometry(0.27, 0.13, 0.034), mats.chairFrame);
   headRestFrame.position.set(0, 1.31, 0.21);
   headRestFrame.rotation.x = 0.18;
   chair.add(headRestFrame);
 
-  const headRestMesh = new THREE.Mesh(
-    new THREE.BoxGeometry(0.24, 0.1, 0.038),
-    mats.chairMesh
-  );
+  const headRestMesh = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.1, 0.038), mats.chairMesh);
   headRestMesh.position.set(0, 1.31, 0.205);
   headRestMesh.rotation.x = 0.18;
   chair.add(headRestMesh);
@@ -189,4 +153,3 @@ export function buildErgonomicChair(mats) {
 
   return enableShadows(chair);
 }
-

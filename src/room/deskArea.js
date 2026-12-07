@@ -153,10 +153,7 @@ export function buildDeskArea(mats) {
     face.position.set(-2.5 + drawerUnitD - 0.008, dy, drawerZ);
     group.add(enableShadows(face));
 
-    const pull = new THREE.Mesh(
-      new THREE.BoxGeometry(0.012, 0.018, 0.14),
-      mats.deskPullDark
-    );
+    const pull = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.018, 0.14), mats.deskPullDark);
     pull.position.set(-2.5 + drawerUnitD + 0.002, dy + eachH * 0.34, drawerZ);
     group.add(pull);
   }
@@ -197,24 +194,15 @@ export function buildDeskArea(mats) {
   const shelfY2 = 2.48;
 
   [shelfY1, shelfY2].forEach((sy) => {
-    const shelf = new THREE.Mesh(
-      new THREE.BoxGeometry(shelfD, shelfT, shelfW),
-      mats.walnut
-    );
+    const shelf = new THREE.Mesh(new THREE.BoxGeometry(shelfD, shelfT, shelfW), mats.walnut);
     shelf.position.set(-2.5 + shelfD * 0.5, sy, shelfZ);
     group.add(enableShadows(shelf));
 
-    const strip = new THREE.Mesh(
-      new THREE.BoxGeometry(0.018, 0.022, shelfW - 0.08),
-      mats.ledStrip
-    );
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.022, shelfW - 0.08), mats.ledStrip);
     strip.position.set(-2.489, sy + 0.015, shelfZ);
     ledGroup.add(strip);
 
-    const shelfWash = new THREE.Mesh(
-      new THREE.PlaneGeometry(shelfW + 0.08, 0.52),
-      mats.ledWashMat
-    );
+    const shelfWash = new THREE.Mesh(new THREE.PlaneGeometry(shelfW + 0.08, 0.52), mats.ledWashMat);
     shelfWash.rotation.y = Math.PI * 0.5;
     shelfWash.position.set(-2.495, sy + 0.02, shelfZ);
     ledGroup.add(shelfWash);
@@ -278,12 +266,7 @@ export function buildDeskArea(mats) {
   group.add(darkVase);
 
   // Bottom Shelf: hanging pothos, book row, stack, small succulent, angled book
-  const pothos = createTrailingPothos(
-    mats.charcoalMat,
-    mats.leafRich,
-    mats.leafLight,
-    mats.soil
-  );
+  const pothos = createTrailingPothos(mats.charcoalMat, mats.leafRich, mats.leafLight, mats.soil);
   pothos.position.set(-2.3, botSurf, 0.54);
   group.add(pothos);
 
@@ -311,20 +294,14 @@ export function buildDeskArea(mats) {
   monitorGroup.position.set(-2.22, deskY, -0.34);
 
   // Stand arm & base
-  const standBase = new THREE.Mesh(
-    new THREE.BoxGeometry(0.18, 0.014, 0.22),
-    mats.monitorFrame
-  );
+  const standBase = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.014, 0.22), mats.monitorFrame);
   standBase.position.set(-0.14, 0.007, 0);
   const standNeck = new THREE.Mesh(
     new THREE.CylinderGeometry(0.022, 0.026, 0.44, 14),
     mats.monitorFrame
   );
   standNeck.position.set(-0.16, 0.22, 0);
-  const standArm = new THREE.Mesh(
-    new THREE.BoxGeometry(0.14, 0.036, 0.044),
-    mats.monitorFrame
-  );
+  const standArm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.036, 0.044), mats.monitorFrame);
   standArm.position.set(-0.08, 0.42, 0);
   monitorGroup.add(enableShadows(standBase), enableShadows(standNeck), enableShadows(standArm));
 
@@ -382,10 +359,7 @@ export function buildDeskArea(mats) {
   group.add(monitorGroup);
 
   // 6. Desk Pad, Mechanical Keyboard, and Wireless Mouse
-  const deskMat = new THREE.Mesh(
-    new THREE.BoxGeometry(0.46, 0.006, 1.18),
-    mats.charcoalMat
-  );
+  const deskMat = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.006, 1.18), mats.charcoalMat);
   deskMat.position.set(-1.86, deskY + 0.003, -0.34);
   deskMat.receiveShadow = true;
   group.add(deskMat);
@@ -393,10 +367,7 @@ export function buildDeskArea(mats) {
   // Keyboard
   const kbGroup = new THREE.Group();
   kbGroup.position.set(-1.92, deskY + 0.016, -0.26);
-  const kbBody = new THREE.Mesh(
-    new THREE.BoxGeometry(0.16, 0.018, 0.42),
-    mats.charcoalMat
-  );
+  const kbBody = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.018, 0.42), mats.charcoalMat);
   kbGroup.add(enableShadows(kbBody));
 
   // Subtle warm keyboard backlight plate
@@ -431,10 +402,7 @@ export function buildDeskArea(mats) {
   group.add(kbGroup);
 
   // Mouse
-  const mouse = new THREE.Mesh(
-    new THREE.SphereGeometry(0.042, 16, 12),
-    mats.charcoalMat
-  );
+  const mouse = new THREE.Mesh(new THREE.SphereGeometry(0.042, 16, 12), mats.charcoalMat);
   mouse.scale.set(1.25, 0.58, 0.85);
   mouse.position.set(-1.89, deskY + 0.016, -0.76);
   group.add(enableShadows(mouse));
@@ -443,10 +411,7 @@ export function buildDeskArea(mats) {
   const lampGroup = new THREE.Group();
   lampGroup.position.set(-2.26, deskY, 0.92);
 
-  const lampBase = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.068, 0.072, 0.14, 20),
-    mats.walnut
-  );
+  const lampBase = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.072, 0.14, 20), mats.walnut);
   lampBase.position.y = 0.07;
   lampBase.name = 'interactive-desk-lamp';
 
@@ -457,10 +422,7 @@ export function buildDeskArea(mats) {
   lampShade.position.y = 0.25;
   lampShade.name = 'interactive-desk-lamp';
 
-  const lampCap = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.066, 0.066, 0.012, 24),
-    mats.walnut
-  );
+  const lampCap = new THREE.Mesh(new THREE.CylinderGeometry(0.066, 0.066, 0.012, 24), mats.walnut);
   lampCap.position.y = 0.372;
   lampCap.name = 'interactive-desk-lamp';
 
@@ -480,10 +442,7 @@ export function buildDeskArea(mats) {
   // Ribbed Pen Cup + Pens
   const penCupGroup = new THREE.Group();
   penCupGroup.position.set(-2.24, deskY, 0.56);
-  const cup = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.044, 0.04, 0.11, 18),
-    mats.creamCeramic
-  );
+  const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.04, 0.11, 18), mats.creamCeramic);
   cup.position.y = 0.055;
   penCupGroup.add(enableShadows(cup));
   const penColors = [0x2e2e32, 0xc76b48, 0x627c63, 0xd4a96a];
@@ -503,10 +462,7 @@ export function buildDeskArea(mats) {
   const clockGroup = new THREE.Group();
   clockGroup.position.set(-2.14, deskY, 0.26);
   clockGroup.rotation.y = Math.PI * 0.36;
-  const clockCase = new THREE.Mesh(
-    new THREE.BoxGeometry(0.11, 0.072, 0.055),
-    mats.whiteMatte
-  );
+  const clockCase = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.072, 0.055), mats.whiteMatte);
   clockCase.position.y = 0.036;
   const clockFace = new THREE.Mesh(
     new THREE.PlaneGeometry(0.09, 0.048),
@@ -534,10 +490,7 @@ export function buildDeskArea(mats) {
   // Ceramic Coffee Mug on dark coaster
   const mugGroup = new THREE.Group();
   mugGroup.position.set(-1.95, deskY, -1.52);
-  const coaster = new THREE.Mesh(
-    new THREE.BoxGeometry(0.11, 0.008, 0.11),
-    mats.charcoalMat
-  );
+  const coaster = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.008, 0.11), mats.charcoalMat);
   coaster.position.y = 0.004;
   const mugBody = new THREE.Mesh(
     new THREE.CylinderGeometry(0.038, 0.035, 0.088, 20),
@@ -566,4 +519,3 @@ export function buildDeskArea(mats) {
     monitorController,
   };
 }
-

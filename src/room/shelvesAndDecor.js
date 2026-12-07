@@ -50,10 +50,7 @@ function createPompomFlowerBouquet(vaseMat) {
 
   clusterOffsets.forEach(([fx, fy, fz, rad], idx) => {
     const stemLen = Math.hypot(fx, fy - 0.14, fz);
-    const stem = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.004, 0.004, stemLen, 6),
-      stemMat
-    );
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, stemLen, 6), stemMat);
     stem.position.set(fx * 0.5, 0.14 + (fy - 0.14) * 0.5, fz * 0.5);
     stem.lookAt(fx, fy, fz);
     stem.rotateX(Math.PI * 0.5);
@@ -100,19 +97,13 @@ export function buildShelvesAndDecor(mats) {
   const boardT = 0.026;
 
   // Back wood panel
-  const backPanel = new THREE.Mesh(
-    new THREE.BoxGeometry(0.016, 2.97, nicheW),
-    mats.darkWalnut
-  );
+  const backPanel = new THREE.Mesh(new THREE.BoxGeometry(0.016, 2.97, nicheW), mats.darkWalnut);
   backPanel.position.set(nicheXBack, 2.97 * 0.5, nicheZMid);
   nicheGroup.add(enableShadows(backPanel));
 
   // Side frames + top + center vertical divider
   [-1, 1].forEach((s) => {
-    const side = new THREE.Mesh(
-      new THREE.BoxGeometry(nicheDepth, 2.97, boardT),
-      mats.darkWalnut
-    );
+    const side = new THREE.Mesh(new THREE.BoxGeometry(nicheDepth, 2.97, boardT), mats.darkWalnut);
     side.position.set(nicheXMid, 2.97 * 0.5, nicheZMid + s * (nicheW * 0.5 - boardT * 0.5));
     nicheGroup.add(enableShadows(side));
   });
@@ -127,20 +118,14 @@ export function buildShelvesAndDecor(mats) {
   // Horizontal shelves: Y = 0.67, 1.24, 1.81, 2.38, 2.96
   const shelfHeights = [0.67, 1.24, 1.81, 2.38, 2.96];
   shelfHeights.forEach((sy) => {
-    const sh = new THREE.Mesh(
-      new THREE.BoxGeometry(nicheDepth, boardT, nicheW),
-      mats.darkWalnut
-    );
+    const sh = new THREE.Mesh(new THREE.BoxGeometry(nicheDepth, boardT, nicheW), mats.darkWalnut);
     sh.position.set(nicheXMid, sy, nicheZMid);
     nicheGroup.add(enableShadows(sh));
   });
 
   // Lower fluted walnut doors (Y = 0.01 .. 0.66)
   [-1, 1].forEach((s) => {
-    const door = new THREE.Mesh(
-      new THREE.BoxGeometry(0.024, 0.64, nicheW * 0.48),
-      mats.flutedWood
-    );
+    const door = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.64, nicheW * 0.48), mats.flutedWood);
     door.position.set(nicheXBack + nicheDepth - 0.012, 0.335, nicheZMid + s * (nicheW * 0.245));
     nicheGroup.add(enableShadows(door));
   });
@@ -194,10 +179,7 @@ export function buildShelvesAndDecor(mats) {
   candleLight.position.set(nicheXMid + 0.06, 1.97, colLeftZ);
   nicheGroup.add(candleLight);
 
-  const cubbyClock = new THREE.Mesh(
-    new THREE.BoxGeometry(0.05, 0.14, 0.14),
-    mats.whiteMatte
-  );
+  const cubbyClock = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.14, 0.14), mats.whiteMatte);
   cubbyClock.position.set(nicheXMid + 0.02, 1.823 + 0.07, colRightZ);
   const cubbyClockDial = new THREE.Mesh(
     new THREE.CircleGeometry(0.05, 16),
@@ -281,19 +263,13 @@ export function buildShelvesAndDecor(mats) {
 
   // Top, Middle, and Bottom Planks
   [t * 0.5, lowH * 0.5, lowH - t * 0.5].forEach((py) => {
-    const plank = new THREE.Mesh(
-      new THREE.BoxGeometry(lowW, t, lowD),
-      mats.walnut
-    );
+    const plank = new THREE.Mesh(new THREE.BoxGeometry(lowW, t, lowD), mats.walnut);
     plank.position.set(lowXMid, py, lowZMid);
     lowGroup.add(enableShadows(plank));
   });
 
   // Back Board
-  const lowBack = new THREE.Mesh(
-    new THREE.BoxGeometry(lowW, lowH, 0.02),
-    mats.darkWalnut
-  );
+  const lowBack = new THREE.Mesh(new THREE.BoxGeometry(lowW, lowH, 0.02), mats.darkWalnut);
   lowBack.position.set(lowXMid, lowH * 0.5, -2.48);
   lowGroup.add(enableShadows(lowBack));
 
@@ -301,10 +277,7 @@ export function buildShelvesAndDecor(mats) {
   const colW = (lowW - t) / 4;
   for (let c = 0; c <= 4; c++) {
     const vx = lowXMin + t * 0.5 + c * colW;
-    const vert = new THREE.Mesh(
-      new THREE.BoxGeometry(t, lowH - t * 2, lowD),
-      mats.walnut
-    );
+    const vert = new THREE.Mesh(new THREE.BoxGeometry(t, lowH - t * 2, lowD), mats.walnut);
     vert.position.set(vx, lowH * 0.5, lowZMid);
     lowGroup.add(enableShadows(vert));
   }
@@ -475,4 +448,3 @@ export function buildShelvesAndDecor(mats) {
     mushroomLight: mushLight,
   };
 }
-

@@ -12,29 +12,20 @@ export function buildRoomShell(mats) {
   const wallT = 0.22;
 
   // 1. Cutaway Diorama Slab & Oak Hardwood Floor
-  const baseSlab = new THREE.Mesh(
-    new THREE.BoxGeometry(5.26, 0.16, 5.26),
-    mats.dioramaSlab
-  );
+  const baseSlab = new THREE.Mesh(new THREE.BoxGeometry(5.26, 0.16, 5.26), mats.dioramaSlab);
   baseSlab.position.set(-0.09, -0.082, -0.09);
   enableShadows(baseSlab, true, true);
   group.add(baseSlab);
 
   // Subtle cream baseboard outer trim lip on exposed front sides
-  const floor = new THREE.Mesh(
-    new THREE.BoxGeometry(5.02, 0.016, 5.02),
-    mats.oakFloor
-  );
+  const floor = new THREE.Mesh(new THREE.BoxGeometry(5.02, 0.016, 5.02), mats.oakFloor);
   floor.position.set(-0.01, -0.004, -0.01);
   floor.receiveShadow = true;
   floor.castShadow = false;
   group.add(floor);
 
   // 2. Left Wall (X = -2.5 inner surface) with recessed tall bookcase niche (Z = 1.44 .. 2.38)
-  const leftMain = new THREE.Mesh(
-    new THREE.BoxGeometry(wallT, wallH, 4.16),
-    mats.plasterWall
-  );
+  const leftMain = new THREE.Mesh(new THREE.BoxGeometry(wallT, wallH, 4.16), mats.plasterWall);
   leftMain.position.set(-2.5 - wallT * 0.5, wallH * 0.5, -0.64);
   group.add(enableShadows(leftMain));
 
@@ -56,10 +47,7 @@ export function buildRoomShell(mats) {
   group.add(enableShadows(leftNicheHeader));
 
   // Back backing behind recessed niche (X = -2.72 .. -2.68)
-  const leftNicheBack = new THREE.Mesh(
-    new THREE.BoxGeometry(0.05, 2.98, 0.94),
-    mats.plasterWall
-  );
+  const leftNicheBack = new THREE.Mesh(new THREE.BoxGeometry(0.05, 2.98, 0.94), mats.plasterWall);
   leftNicheBack.position.set(-2.695, 2.98 * 0.5, 1.91);
   group.add(enableShadows(leftNicheBack));
 
@@ -121,22 +109,13 @@ export function buildRoomShell(mats) {
   );
   sill.position.set(winCenterX, winY1 + outerBar * 0.5, -2.5 - wallT * 0.5 + 0.01);
 
-  const head = new THREE.Mesh(
-    new THREE.BoxGeometry(winW, outerBar, frameDepth),
-    mats.windowFrame
-  );
+  const head = new THREE.Mesh(new THREE.BoxGeometry(winW, outerBar, frameDepth), mats.windowFrame);
   head.position.set(winCenterX, winY2 - outerBar * 0.5, -2.5 - wallT * 0.5);
 
-  const jambL = new THREE.Mesh(
-    new THREE.BoxGeometry(outerBar, winH, frameDepth),
-    mats.windowFrame
-  );
+  const jambL = new THREE.Mesh(new THREE.BoxGeometry(outerBar, winH, frameDepth), mats.windowFrame);
   jambL.position.set(winX1 + outerBar * 0.5, winCenterY, -2.5 - wallT * 0.5);
 
-  const jambR = new THREE.Mesh(
-    new THREE.BoxGeometry(outerBar, winH, frameDepth),
-    mats.windowFrame
-  );
+  const jambR = new THREE.Mesh(new THREE.BoxGeometry(outerBar, winH, frameDepth), mats.windowFrame);
   jambR.position.set(winX2 - outerBar * 0.5, winCenterY, -2.5 - wallT * 0.5);
 
   windowGroup.add(sill, head, jambL, jambR);
@@ -197,10 +176,7 @@ export function buildRoomShell(mats) {
   group.add(enableShadows(pillarCap));
 
   // 6. Soft Oatmeal Area Rug in center-front of room
-  const rug = new THREE.Mesh(
-    new THREE.BoxGeometry(2.55, 0.016, 2.55),
-    mats.rug
-  );
+  const rug = new THREE.Mesh(new THREE.BoxGeometry(2.55, 0.016, 2.55), mats.rug);
   rug.position.set(0.18, 0.012, 0.42);
   rug.receiveShadow = true;
   rug.castShadow = false;
@@ -211,4 +187,3 @@ export function buildRoomShell(mats) {
     windowCenter: new THREE.Vector3(winCenterX, winCenterY, -2.5),
   };
 }
-
