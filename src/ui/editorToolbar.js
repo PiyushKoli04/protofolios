@@ -217,6 +217,12 @@ export function createEditorToolbar({
     }
   }
 
+  /** @param {boolean} hidden */
+  function setHidden(hidden) {
+    if (toggleBtn) toggleBtn.hidden = hidden;
+    if (hidden && bar) bar.hidden = true;
+  }
+
   function unmount() {
     cleanups.forEach((fn) => fn());
     cleanups.length = 0;
@@ -234,5 +240,5 @@ export function createEditorToolbar({
     autosavePill = null;
   }
 
-  return { mount, unmount, update, setAutosaveStatus };
+  return { mount, unmount, update, setAutosaveStatus, setHidden };
 }

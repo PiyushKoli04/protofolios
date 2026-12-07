@@ -1434,9 +1434,150 @@ body,
 @media (max-width: 640px) {
   .preset-trigger-btn {
     top: 56px;
-    right: 104px;
-    padding: 7px 11px;
+    right: 98px;
+    padding: 7px 10px;
     min-height: 36px;
     font-size: 11px;
   }
+
+  .publish-trigger-btn {
+    top: 56px;
+    right: 196px;
+    padding: 7px 10px;
+    min-height: 36px;
+    font-size: 11px;
+  }
+}
+
+/* ==========================================================================
+   Phase 6: Publish, Username Claim & Public GitHub Enrichment Modal
+   ========================================================================== */
+
+.publish-trigger-btn {
+  position: fixed;
+  top: 68px;
+  right: 268px;
+  z-index: 20;
+  appearance: none;
+  border: 1px solid rgba(127, 211, 166, 0.45);
+  background: rgba(24, 42, 34, 0.72);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  color: #dff9ea;
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 9px 15px;
+  min-height: 40px;
+  border-radius: 999px;
+  cursor: pointer;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.22);
+  transition:
+    background 0.2s ease,
+    border-color 0.2s ease;
+}
+
+.publish-trigger-btn:hover {
+  background: rgba(46, 86, 66, 0.85);
+}
+
+.publish-trigger-btn[hidden],
+.preset-trigger-btn[hidden],
+.edit-toggle-btn[hidden] {
+  display: none;
+}
+
+.visitor-exit-btn {
+  right: 20px;
+}
+
+.publish-modal {
+  gap: 14px;
+}
+
+.publish-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 11px 13px;
+  border-radius: 14px;
+  background: rgba(255, 244, 228, 0.05);
+  border: 1px solid rgba(255, 232, 198, 0.14);
+}
+
+.publish-sec-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.publish-inline-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.publish-grow {
+  flex: 1;
+  min-width: 0;
+}
+
+.publish-auth-warn {
+  font-size: 12px;
+  line-height: 1.4;
+  color: #ffe2ad;
+}
+
+.publish-auth-ok {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+  color: #bcefd1;
+}
+
+.publish-hint {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.publish-hint.ok {
+  color: #9ce6be;
+}
+
+.publish-hint.err {
+  color: #ffb8ab;
+}
+
+.publish-preflight {
+  font-size: 12px;
+  line-height: 1.4;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: rgba(127, 211, 166, 0.12);
+  border: 1px solid rgba(127, 211, 166, 0.32);
+  color: #d7f7e4;
+}
+
+.publish-result {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+  padding: 10px 12px;
+  border-radius: 12px;
+}
+
+.publish-result.ok {
+  background: rgba(127, 211, 166, 0.16);
+  border: 1px solid rgba(127, 211, 166, 0.45);
+  color: #dff9ea;
+}
+
+.publish-result.err {
+  background: rgba(232, 122, 100, 0.22);
+  border: 1px solid rgba(232, 122, 100, 0.5);
+  color: #ffd8cf;
 }

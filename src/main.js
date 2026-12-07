@@ -1,7 +1,10 @@
 // @ts-check
 import * as THREE from 'three';
+import { fetchPublicGithubShowcase } from './cloud/githubImport.js';
+import { createPublishClient } from './cloud/publishClient.js';
+import { loadPublicSnapshot } from './cloud/snapshotLoader.js';
 import { loadDraft } from './core/draftStorage.js';
-import { createRouter } from './core/router.js';
+import { createRouter, parseTargetUsername } from './core/router.js';
 import { createStore } from './core/store.js';
 import { createEditorController } from './editor/editorController.js';
 import { createHouseAtmosphere } from './engine/atmosphere.js';
@@ -26,6 +29,7 @@ import { createMiniMap } from './ui/miniMap.js';
 import { createMoodPicker } from './ui/moodPicker.js';
 import { createPresetBar } from './ui/presetBar.js';
 import { createPresetSwitcher } from './ui/presetSwitcher.js';
+import { createPublishModal } from './ui/publishModal.js';
 import { createRoomSwitcher } from './ui/roomSwitcher.js';
 import { createToast } from './ui/toast.js';
 
@@ -39,21 +43,46 @@ async function boot() {
   loadingOverlay.setProgress(22, 'Initializing WebGL house...');
 
   const starterPreset = instantiateHousePreset(HOUSE_PRESETS[0].id);
-  const draft = loadDraft();
-  const initialRooms = draft?.rooms && draft.rooms.length > 0 ? draft.rooms : starterPreset.rooms;
-  const isMobileViewport = () => window.innerWidth <= 640;
-  const overviewInfo = computeHouseOverviewPose(initialRooms, isMobileViewport());
-  const initialItems =
+  const embeddedSnapshot = /** @type {any} */ (window).__LOBBY_SNAPSHOT__ || null;
+  const visitedUsername = parseTargetUsername() || embeddedSnapshot?.username || null;
+  let isVisitorMode = false;
+  let visitorDisplayLabel = '';
+  let visitorMissingNotice = '';
+
+  const draft = visitedUsername ? null : loadDraft();
+  let initialRooms = draft?.rooms && draft.rooms.length > 0 ? draft.rooms : starterPreset.rooms;
+  let initialItems =
     draft?.items && Object.keys(draft.items).length > 0 ? draft.items : starterPreset.items;
-  const initialPlacements = Array.isArray(draft?.placements)
+  let initialPlacements = Array.isArray(draft?.placements)
     ? draft.placements
     : starterPreset.placements;
-  const initialMood = /** @type {import('./core/store.js').RoomMood} */ (
+  let initialMood = /** @type {import('./core/store.js').RoomMood} */ (
     draft?.mood === 'golden' || draft?.mood === 'sunset' || draft?.mood === 'night'
       ? draft.mood
       : starterPreset.mood
   );
-  const initialLampsOn = typeof draft?.lampsOn === 'boolean' ? draft.lampsOn : true;
+  let initialLampsOn = typeof draft?.lampsOn === 'boolean' ? draft.lampsOn : true;
+
+  if (visitedUsername) {
+    const snapRes = await loadPublicSnapshot({
+      username: visitedUsername,
+      embeddedSnapshot,
+    });
+    if ('snapshot' in snapRes) {
+      isVisitorMode = true;
+      visitorDisplayLabel = snapRes.snapshot.displayName || `@${snapRes.snapshot.username}`;
+      initialRooms = snapRes.snapshot.rooms;
+      initialItems = snapRes.snapshot.items;
+      initialPlacements = snapRes.snapshot.placements;
+      initialMood = /** @type {import('./core/store.js').RoomMood} */ (snapRes.snapshot.mood);
+      initialLampsOn = snapRes.snapshot.lampsOn;
+    } else {
+      visitorMissingNotice = snapRes.reason;
+    }
+  }
+
+  const isMobileViewport = () => window.innerWidth <= 640;
+  const overviewInfo = computeHouseOverviewPose(initialRooms, isMobileViewport());
 
   const store = createStore({
     rooms: initialRooms,
@@ -110,8 +139,12 @@ async function boot() {
   let inventoryDrawer;
   /** @type {ReturnType<typeof createPresetSwitcher>} */
   let presetSwitcher;
+  /** @type {ReturnType<typeof createPublishModal>} */
+  let publishModal;
   /** @type {ReturnType<typeof createRouter>} */
   let router;
+  const publishClient = createPublishClient();
+  const brandPrefix = isVisitorMode ? visitorDisplayLabel : 'Lobby';
   /** @type {string | null} */
   let activeDragItemId = null;
   /** @type {string | undefined} */
@@ -186,7 +219,7 @@ async function boot() {
       stationCamera.enterOverview(cameraPose);
       roomSwitcher.setActive(null);
       miniMap.setActiveRoom(null);
-      moodPicker.setTitle('Lobby · House');
+      moodPicker.setTitle(`${brandPrefix} · House`);
       openInspectorSlot = null;
       inspector.hide();
       syncEditorUI();
@@ -198,7 +231,7 @@ async function boot() {
     store.setState({ activeRoomId: roomConfig.id });
     roomSwitcher.setActive(roomConfig.id);
     miniMap.setActiveRoom(roomConfig.id);
-    moodPicker.setTitle(`Lobby · ${roomConfig.name}`);
+    moodPicker.setTitle(`${brandPrefix} · ${roomConfig.name}`);
 
     const aspectBoost = window.innerWidth < window.innerHeight ? 1.38 : 1.0;
     const basePresets = room.meta.cameraPresets;
@@ -409,6 +442,86 @@ async function boot() {
     },
   });
   presetSwitcher.mount(appRoot);
+  presetSwitcher.setHidden(isVisitorMode);
+  editorToolbar.setHidden(isVisitorMode);
+
+  publishModal = createPublishModal({
+    getUser: () => publishClient.getUser(),
+    getState: () => store.getState(),
+    onSignIn: (displayName) => {
+      publishClient.signInAsCreator({ displayName });
+      toast.show(`Signed in as ${displayName}`);
+    },
+    onSignOut: () => {
+      publishClient.signOutToAnonymous();
+      toast.show('Signed out to draft session');
+    },
+    onCheckUsername: (handle) => publishClient.checkUsernameAvailability(handle),
+    onImportGithub: async (handle) => {
+      const res = await fetchPublicGithubShowcase(handle);
+      if (!('items' in res)) {
+        return { ok: false, message: res.reason };
+      }
+      store.setState(
+        (draftState) => {
+          const nextItems = { ...draftState.items };
+          for (const it of res.items) {
+            nextItems[it.id] = it;
+          }
+          return { items: nextItems, selectedItemId: res.items[0]?.id || null };
+        },
+        { recordHistory: true }
+      );
+      editorController.flushAutosave();
+      return {
+        ok: true,
+        message: `Imported @${res.handle} (${res.items.length} showcase items added to Inventory).`,
+      };
+    },
+    onPublish: async ({ username, displayName, bio }) => {
+      const res = await publishClient.publishHouse({
+        username,
+        displayName,
+        bio,
+        state: store.getState(),
+      });
+      if (res.ok) {
+        toast.show(`Published /${res.snapshot.username}!`);
+      }
+      return res;
+    },
+    onExportJson: (snapshot) => {
+      const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `lobby-${snapshot.username}.json`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      toast.show(`Exported lobby-${snapshot.username}.json`);
+    },
+    onOpenPublicUrl: (publicQuery) => {
+      window.location.href = `${window.location.pathname}${publicQuery}#overview`;
+    },
+  });
+  publishModal.mount(appRoot);
+  publishModal.setVisitorHidden(isVisitorMode);
+
+  /** @type {HTMLButtonElement | null} */
+  let visitorExitBtn = null;
+  if (isVisitorMode && typeof window !== 'undefined' && !embeddedSnapshot) {
+    visitorExitBtn = document.createElement('button');
+    visitorExitBtn.type = 'button';
+    visitorExitBtn.className = 'preset-trigger-btn visitor-exit-btn';
+    visitorExitBtn.textContent = '← Creator Mode';
+    visitorExitBtn.addEventListener('click', () => {
+      window.location.href = `${window.location.pathname}#overview`;
+    });
+    appRoot.appendChild(visitorExitBtn);
+  }
+  if (visitorMissingNotice) {
+    toast.show(visitorMissingNotice);
+  }
 
   function syncEditorUI() {
     const s = store.getState();
@@ -456,7 +569,7 @@ async function boot() {
       const activeId = roomManager.getActiveRoom()?.roomConfig.id;
       const renamedActive = activeId ? nextRooms.find((r) => r.id === activeId) : null;
       if (renamedActive && stationCamera.getMode() !== 'overview') {
-        moodPicker.setTitle(`Lobby · ${renamedActive.name}`);
+        moodPicker.setTitle(`${brandPrefix} · ${renamedActive.name}`);
       }
     }
 
@@ -644,6 +757,8 @@ async function boot() {
       editorToolbar.unmount();
       inventoryDrawer.unmount();
       presetSwitcher.unmount();
+      publishModal.unmount();
+      visitorExitBtn?.remove();
       editorController.dispose();
       toast.unmount();
       roomManager.dispose();

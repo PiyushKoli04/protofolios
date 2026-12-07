@@ -133,6 +133,12 @@ export function createPresetSwitcher({ presets, initialPresetId, onSelectPreset 
     root.appendChild(backdrop);
   }
 
+  /** @param {boolean} hidden */
+  function setHidden(hidden) {
+    if (triggerBtn) triggerBtn.hidden = hidden;
+    if (hidden) setModalOpen(false);
+  }
+
   function unmount() {
     cleanups.forEach((fn) => fn());
     cleanups.length = 0;
@@ -143,5 +149,5 @@ export function createPresetSwitcher({ presets, initialPresetId, onSelectPreset 
     backdrop = null;
   }
 
-  return { mount, unmount, setActivePreset };
+  return { mount, unmount, setActivePreset, setHidden };
 }

@@ -5,6 +5,29 @@
  */
 
 /**
+ * Extracts a visited creator username from `?user=<username>` or root path `site.com/<username>`.
+ * Ignores static entry files (`index.html`, `/dist/`, `/assets/`, `/snapshots/`).
+ * @param {{ search?: string, pathname?: string }} [loc]
+ * @returns {string | null}
+ */
+export function parseTargetUsername(loc = typeof window !== 'undefined' ? window.location : {}) {
+  const params = new URLSearchParams(loc.search || '');
+  const queryUser = params.get('user');
+  if (queryUser && queryUser.trim()) {
+    return queryUser.trim().toLowerCase().replace(/^@+/, '');
+  }
+
+  const rawPath = (loc.pathname || '').replace(/^\/+|\/+$/g, '');
+  if (!rawPath || rawPath.includes('.')) return null;
+  const segments = rawPath.split('/').filter(Boolean);
+  if (segments.length !== 1) return null;
+  const slug = decodeURIComponent(segments[0]).toLowerCase();
+  const ignore = new Set(['dist', 'assets', 'snapshots', 'overview', 'room', 'src']);
+  if (ignore.has(slug)) return null;
+  return slug;
+}
+
+/**
  * Parses a location hash string into a normalized Lobby RouteState.
  * Examples:
  * - "" | "#overview" -> { mode: 'overview', roomId: null, stationId: null }
