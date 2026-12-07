@@ -196,7 +196,7 @@ export function createHouseAtmosphere(scene) {
   let currentMood = 'golden';
   let lampsOn = true;
   let isOverview = false;
-  /** @type {ReturnType<import('../rooms/lounge/index.js').build> | null} */
+  /** @type {import('../rooms/lounge/index.js').RoomInstance | null} */
   let activeRoom = null;
 
   function applyMoodToScene() {
@@ -227,7 +227,7 @@ export function createHouseAtmosphere(scene) {
 
   /**
    * Focuses lighting & shadow frustum onto a single active room.
-   * @param {ReturnType<import('../rooms/lounge/index.js').build>} room
+   * @param {import('../rooms/lounge/index.js').RoomInstance} room
    * @param {[number, number, number]} worldPos
    */
   function focusRoom(room, worldPos) {

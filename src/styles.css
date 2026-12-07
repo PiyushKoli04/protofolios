@@ -476,6 +476,18 @@ body,
   background: var(--accent);
 }
 
+.mini-map-cell.has-door-bottom::before {
+  content: '';
+  position: absolute;
+  bottom: -8px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 4px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
 @media (max-width: 640px) {
   .room-switcher {
     top: auto;

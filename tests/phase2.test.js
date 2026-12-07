@@ -74,20 +74,24 @@ describe('Phase 2 House Layout, Doors, Routing & Single-Active Quality', () => {
     } = await import('../src/house/houseLayout.js');
 
     const rooms = createDefaultHouseLayout();
+    expect(rooms.length).toBe(3);
     expect(getRoomWorldPosition(rooms[0].gridPos)).toEqual([0, 0, 0]);
     expect(getRoomWorldPosition(rooms[1].gridPos)).toEqual([ROOM_PITCH, 0, 0]);
+    expect(getRoomWorldPosition(rooms[2].gridPos)).toEqual([0, 0, ROOM_PITCH]);
 
     const doors = computeHouseDoors(rooms);
-    expect(doors).toHaveLength(1);
+    expect(doors).toHaveLength(2);
     expect(doors[0].roomAId).toBe('lounge');
-    expect(doors[0].roomBId).toBe('cool-studio');
+    expect(doors[0].roomBId).toBe('gamer-den');
+    expect(doors[1].roomAId).toBe('lounge');
+    expect(doors[1].roomBId).toBe('artist-studio');
 
     const desktopPose = computeHouseOverviewPose(rooms, false);
     const mobilePose = computeHouseOverviewPose(rooms, true);
     expect(mobilePose.cameraPose.pos[0]).toBeGreaterThan(desktopPose.cameraPose.pos[0]);
 
-    expect(getSteppedRoomId(rooms, 'lounge', 1)).toBe('cool-studio');
-    expect(getSteppedRoomId(rooms, 'cool-studio', 1)).toBe('lounge');
+    expect(getSteppedRoomId(rooms, 'lounge', 1)).toBe('gamer-den');
+    expect(getSteppedRoomId(rooms, 'artist-studio', 1)).toBe('lounge');
   });
 
   it('enforces only one room at full quality, supports overview cutaway and door travel, and evicts distant rooms', async () => {

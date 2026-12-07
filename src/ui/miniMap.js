@@ -53,6 +53,10 @@ export function createMiniMap({ rooms, doors, onSelectOverview, onSelectRoom }) 
       if (hasRightDoor) {
         cell.classList.add('has-door-right');
       }
+      const hasBottomDoor = doors.some((d) => d.axis === 'z' && d.roomAId === room.id);
+      if (hasBottomDoor) {
+        cell.classList.add('has-door-bottom');
+      }
 
       const onClick = () => onSelectRoom(room.id);
       cell.addEventListener('click', onClick);

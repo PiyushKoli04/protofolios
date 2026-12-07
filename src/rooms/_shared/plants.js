@@ -1,6 +1,6 @@
 // @ts-check
 import * as THREE from 'three';
-import { enableShadows, seededRng } from '../../engine/helpers.js';
+import { enableShadows, mergeStaticMeshes, seededRng } from '../../engine/helpers.js';
 import { createLatheVessel } from './shelfKit.js';
 
 /**
@@ -67,10 +67,15 @@ export function createBroadLeafPlant({
   }
   leafGeo.computeVertexNormals();
 
+  /** @type {THREE.Mesh[]} */
+  const darkLeaves = [];
+  /** @type {THREE.Mesh[]} */
+  const lightLeaves = [];
+
   for (let i = 0; i < leafCount; i++) {
     const angle = (i / leafCount) * Math.PI * 2 + (rng() - 0.5) * 0.35;
     const scale = (leafHeight / 0.72) * (0.72 + rng() * 0.38);
-    const mat = i % 3 === 0 ? leafLightMat : leafMat;
+    const isLight = i % 3 === 0;
 
     const pivot = new THREE.Group();
     pivot.position.set(
@@ -81,11 +86,17 @@ export function createBroadLeafPlant({
     pivot.rotation.y = angle;
     pivot.rotation.x = 0.22 + rng() * 0.38;
 
-    const leaf = new THREE.Mesh(leafGeo, mat);
+    const leaf = new THREE.Mesh(leafGeo.clone(), isLight ? leafLightMat : leafMat);
     leaf.scale.set(scale * (0.85 + rng() * 0.3), scale, scale);
     pivot.add(leaf);
-    group.add(pivot);
+    pivot.updateMatrixWorld(true);
+    leaf.applyMatrix4(pivot.matrixWorld);
+    (isLight ? lightLeaves : darkLeaves).push(leaf);
   }
+  leafGeo.dispose();
+
+  if (darkLeaves.length > 0) group.add(mergeStaticMeshes(darkLeaves, leafMat));
+  if (lightLeaves.length > 0) group.add(mergeStaticMeshes(lightLeaves, leafLightMat));
 
   return enableShadows(group);
 }

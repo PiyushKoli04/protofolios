@@ -773,3 +773,188 @@ export function createFrameArtworkTexture(
   tex.anisotropy = 4;
   return tex;
 }
+
+/**
+ * Generates an original procedural synth/workspace screen CanvasTexture for monitors.
+ * @param {string} [title]
+ * @param {number} [seed]
+ * @param {string} [accentHex]
+ */
+export function createCodeScreenTexture(title = 'Shader Lab', seed = 303, accentHex = '#d57cf8') {
+  const w = 768;
+  const h = 440;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  const rng = createRng(seed);
+
+  // Deep nocturnal editor background
+  const bg = ctx.createLinearGradient(0, 0, w, h);
+  bg.addColorStop(0, '#141526');
+  bg.addColorStop(1, '#241936');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+
+  // Left viewport card (stylized wireframe / 3D grid preview)
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.05)';
+  ctx.beginPath();
+  ctx.roundRect(24, 24, 410, 356, 14);
+  ctx.fill();
+
+  // Isometric wireframe cube & glowing waveform inside viewport
+  ctx.strokeStyle = accentHex;
+  ctx.lineWidth = 2.5;
+  for (let i = 0; i < 6; i++) {
+    const y = 140 + i * 32;
+    ctx.beginPath();
+    ctx.moveTo(46, y);
+    for (let x = 46; x <= 410; x += 26) {
+      const wave = Math.sin(x * 0.03 + i * 0.8 + seed) * (12 + rng() * 14);
+      ctx.lineTo(x, y + wave);
+    }
+    ctx.stroke();
+  }
+
+  // Right inspector / code lines panel
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.06)';
+  ctx.beginPath();
+  ctx.roundRect(452, 24, 292, 356, 14);
+  ctx.fill();
+
+  ctx.fillStyle = '#f8efff';
+  ctx.font = '700 22px "Segoe UI", sans-serif';
+  ctx.fillText(title, 474, 62);
+
+  const lineColors = [accentHex, '#6ee7d4', '#ffd089', 'rgba(255,255,255,0.45)'];
+  for (let r = 0; r < 11; r++) {
+    const lw = 60 + rng() * 165;
+    ctx.fillStyle = lineColors[r % lineColors.length];
+    ctx.beginPath();
+    ctx.roundRect(474 + (r % 3) * 14, 92 + r * 24, lw, 9, 4);
+    ctx.fill();
+  }
+
+  // Bottom status bar
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.09)';
+  ctx.fillRect(24, 396, w - 48, 22);
+  ctx.fillStyle = '#d4c8ec';
+  ctx.font = '500 13px monospace';
+  ctx.fillText(`ACTIVE SCENE · ${title.toUpperCase()}`, 36, 412);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+/**
+ * Generates an expressive original procedural painting CanvasTexture for Easel Canvas or Gallery Frames.
+ * @param {string} [title]
+ * @param {number} [seed]
+ * @param {string[]} [palette]
+ */
+export function createCanvasPaintingTexture(
+  title = 'Coral Noon',
+  seed = 515,
+  palette = ['#f2d6b3', '#e85d44', '#2c4c63', '#f4a259']
+) {
+  const w = 512;
+  const h = 640;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  const rng = createRng(seed);
+
+  const bg = ctx.createLinearGradient(0, 0, w, h);
+  bg.addColorStop(0, palette[0]);
+  bg.addColorStop(0.55, palette[1]);
+  bg.addColorStop(1, palette[2]);
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+
+  // Expressive layered geometric & organic shapes
+  for (let i = 0; i < 9; i++) {
+    ctx.fillStyle = palette[i % palette.length];
+    ctx.globalAlpha = 0.35 + rng() * 0.45;
+    ctx.beginPath();
+    if (i % 2 === 0) {
+      ctx.arc(rng() * w, rng() * h, 42 + rng() * 110, 0, Math.PI * 2);
+    } else {
+      ctx.roundRect(rng() * w * 0.7, rng() * h * 0.7, 90 + rng() * 180, 90 + rng() * 200, 26);
+    }
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  // Painterly brush strokes
+  ctx.strokeStyle = 'rgba(255, 250, 240, 0.55)';
+  ctx.lineWidth = 6;
+  ctx.lineCap = 'round';
+  for (let s = 0; s < 10; s++) {
+    const sx = rng() * w;
+    const sy = rng() * h;
+    ctx.beginPath();
+    ctx.moveTo(sx, sy);
+    ctx.quadraticCurveTo(
+      sx + (rng() - 0.5) * 140,
+      sy + (rng() - 0.5) * 140,
+      sx + (rng() - 0.5) * 160,
+      sy + (rng() - 0.5) * 120
+    );
+    ctx.stroke();
+  }
+
+  // Subtle artist title watermark strip at bottom edge
+  ctx.fillStyle = 'rgba(20, 18, 22, 0.35)';
+  ctx.fillRect(0, h - 38, w, 38);
+  ctx.fillStyle = '#fff5ea';
+  ctx.font = '600 16px "Segoe UI", sans-serif';
+  ctx.fillText(title, 20, h - 14);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+/**
+ * Generates a warm concentric woven mandala round rug CanvasTexture.
+ * @param {string} [baseHex]
+ * @param {string} [accentHex]
+ */
+export function createMandalaRugTexture(baseHex = '#cabbb2', accentHex = '#9a7e8a') {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const cx = size / 2;
+  const cy = size / 2;
+
+  ctx.fillStyle = baseHex;
+  ctx.fillRect(0, 0, size, size);
+
+  const rings = [230, 190, 145, 100, 56];
+  rings.forEach((r, idx) => {
+    ctx.strokeStyle = idx % 2 === 0 ? accentHex : '#efe4dc';
+    ctx.lineWidth = idx === 0 ? 10 : 6;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.stroke();
+
+    const petals = 16 + idx * 4;
+    ctx.fillStyle = idx % 2 === 0 ? '#efe4dc' : accentHex;
+    for (let p = 0; p < petals; p++) {
+      const a = (p / petals) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.arc(cx + Math.cos(a) * (r - 12), cy + Math.sin(a) * (r - 12), 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  });
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}

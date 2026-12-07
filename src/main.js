@@ -4,6 +4,7 @@ import { createRouter } from './core/router.js';
 import { createStore } from './core/store.js';
 import { createHouseAtmosphere } from './engine/atmosphere.js';
 import { createPicker } from './engine/picking.js';
+import { detectInitialQualityTier } from './engine/qualityTier.js';
 import { createEngineRenderer } from './engine/renderer.js';
 import { useStationCamera } from './engine/stationCamera.js';
 import {
@@ -13,6 +14,8 @@ import {
   getSteppedRoomId,
 } from './house/houseLayout.js';
 import { createRoomManager } from './house/roomManager.js';
+import artistStudioTemplate from './rooms/artistStudio/index.js';
+import gamerDenTemplate from './rooms/gamerDen/index.js';
 import loungeTemplate from './rooms/lounge/index.js';
 import { createItemInspector } from './ui/itemInspector.js';
 import { createLoadingOverlay } from './ui/loadingOverlay.js';
@@ -28,49 +31,52 @@ const loadingOverlay = createLoadingOverlay();
 const appRoot = /** @type {HTMLElement} */ (document.getElementById('app'));
 const canvas = /** @type {HTMLCanvasElement} */ (document.getElementById('scene-canvas'));
 
-/** @type {Record<string, import('./core/store.js').ShowcaseItem>} */
-const SAMPLE_ITEMS = {
-  'sample-horizon-frame': {
-    id: 'sample-horizon-frame',
-    type: 'Frame',
-    title: 'Golden Horizon Study',
-    description:
-      'Sample framed artwork mounted in the Lounge gallery slot. Click Back or press Escape to return to the room view.',
-    tags: ['Sample', 'Illustration', 'Warm Light'],
-    media: { kind: 'none' },
-    meta: { accent: '#e48d57' },
-    sample: true,
-    status: 'ready',
-  },
-  'sample-moonlight-frame': {
-    id: 'sample-moonlight-frame',
-    type: 'Frame',
-    title: 'Teal Twilight Study',
-    description:
-      'Sample artwork displayed inside the Cool Studio neighbor room. Travel through the doorway to return to the Lounge.',
-    tags: ['Sample', 'Study', 'Cool Palette'],
-    media: { kind: 'none' },
-    meta: { accent: '#5697a8' },
-    sample: true,
-    status: 'ready',
-  },
-};
+/**
+ * Builds the default sample item dictionary and initial placements for all 3 rooms.
+ */
+function buildDefaultSampleShowcase() {
+  /** @type {Record<string, import('./core/store.js').ShowcaseItem>} */
+  const items = {
+    'sample-horizon-frame': {
+      id: 'sample-horizon-frame',
+      type: 'Frame',
+      title: 'Golden Horizon Study',
+      description:
+        'Sample framed artwork mounted in the Lounge gallery slot. Click Back or press Escape to return to the room view.',
+      tags: ['Sample', 'Illustration', 'Warm Light'],
+      media: { kind: 'none' },
+      meta: { accent: '#e48d57' },
+      sample: true,
+      status: 'ready',
+    },
+  };
 
-/** @type {import('./core/store.js').Placement[]} */
-const SAMPLE_PLACEMENTS = [
-  {
-    itemId: 'sample-horizon-frame',
-    roomId: 'lounge',
-    slotId: 'wallMain',
-    scale: 'M',
-  },
-  {
-    itemId: 'sample-moonlight-frame',
-    roomId: 'cool-studio',
-    slotId: 'wallMain',
-    scale: 'M',
-  },
-];
+  /** @type {import('./core/store.js').Placement[]} */
+  const placements = [
+    {
+      itemId: 'sample-horizon-frame',
+      roomId: 'lounge',
+      slotId: 'wallMain',
+      scale: 'M',
+    },
+  ];
+
+  for (const item of gamerDenTemplate.defaultSampleItems) {
+    items[item.id] = item;
+  }
+  for (const p of gamerDenTemplate.defaultPlacements) {
+    placements.push({ roomId: 'gamer-den', slotId: p.slotId, itemId: p.itemId });
+  }
+
+  for (const item of artistStudioTemplate.defaultSampleItems) {
+    items[item.id] = item;
+  }
+  for (const p of artistStudioTemplate.defaultPlacements) {
+    placements.push({ roomId: 'artist-studio', slotId: p.slotId, itemId: p.itemId });
+  }
+
+  return { items, placements };
+}
 
 async function boot() {
   loadingOverlay.setProgress(22, 'Initializing WebGL house...');
@@ -78,6 +84,7 @@ async function boot() {
   const houseRooms = createDefaultHouseLayout();
   const isMobileViewport = () => window.innerWidth <= 640;
   const overviewInfo = computeHouseOverviewPose(houseRooms, isMobileViewport());
+  const sampleData = buildDefaultSampleShowcase();
 
   const store = createStore({
     activeRoomId: 'lounge',
@@ -85,13 +92,18 @@ async function boot() {
     lampsOn: true,
     activeCameraPreset: 'isometric',
     activeStationId: null,
-    items: SAMPLE_ITEMS,
-    placements: SAMPLE_PLACEMENTS,
+    items: sampleData.items,
+    placements: sampleData.placements,
   });
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(27, window.innerWidth / window.innerHeight, 0.1, 100);
-  const engine = createEngineRenderer({ canvas, scene, camera });
+  const engine = createEngineRenderer({
+    canvas,
+    scene,
+    camera,
+    qualityTier: detectInitialQualityTier(),
+  });
   const atmosphere = createHouseAtmosphere(scene);
 
   const reducedMotion =
@@ -139,10 +151,7 @@ async function boot() {
     },
   });
 
-  /**
-   * Applies a parsed hash route (`overview`, `room`, or `station`).
-   * @param {import('./core/router.js').RouteState} route
-   */
+  /** @param {import('./core/router.js').RouteState} route */
   async function applyRoute(route) {
     if (route.mode === 'overview' || !route.roomId) {
       const { cameraPose } = await roomManager.enterOverview(isMobileViewport());
@@ -324,7 +333,16 @@ async function boot() {
     },
   });
 
-  // Resolve initial route (#overview by default, or deep-linked #room/...)
+  // Optional ?debug overlay displaying live FPS & draw-call counts
+  /** @type {HTMLElement | null} */
+  let debugBadge = null;
+  if (typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('debug')) {
+    debugBadge = document.createElement('div');
+    debugBadge.style.cssText =
+      'position:fixed;top:68px;right:20px;z-index:40;padding:6px 12px;border-radius:12px;background:rgba(15,15,18,0.78);color:#d7f9d7;font:12px monospace;pointer-events:none;';
+    appRoot.appendChild(debugBadge);
+  }
+
   loadingOverlay.setProgress(86, 'Applying initial view...');
   await applyRoute(router.getCurrent());
 
@@ -337,11 +355,13 @@ async function boot() {
     getInfo: () => engine.getInfo(),
     getMode: () => stationCamera.getMode(),
     getLoadedRooms: () => roomManager.getLoadedRoomIds(),
+    setQualityTier: (/** @type {any} */ tier) => engine.setQualityTier(tier),
     getRoomWorldPosition,
     enterOverview: () => router.navigateToOverview(),
     enterRoom: (/** @type {string} */ id) => router.navigateToRoom(id),
     disposeAll: () => {
       window.removeEventListener('resize', handleViewportChange);
+      debugBadge?.remove();
       router.dispose();
       picker.dispose();
       moodPicker.unmount();
@@ -359,6 +379,8 @@ async function boot() {
 
   const clock = new THREE.Clock();
   let firstFrameRendered = false;
+  let fpsFrames = 0;
+  let fpsTimer = 0;
 
   function animate() {
     requestAnimationFrame(animate);
@@ -369,6 +391,18 @@ async function boot() {
     atmosphere.update(elapsed);
     roomManager.update(dt, elapsed);
     engine.render();
+
+    if (debugBadge) {
+      fpsFrames += 1;
+      fpsTimer += dt;
+      if (fpsTimer >= 0.5) {
+        const fps = Math.round(fpsFrames / fpsTimer);
+        const info = engine.getInfo();
+        debugBadge.textContent = `${fps} fps | calls ${info.render.calls} | tris ${info.render.triangles} | tier ${info.qualityTier}`;
+        fpsFrames = 0;
+        fpsTimer = 0;
+      }
+    }
 
     if (!firstFrameRendered) {
       firstFrameRendered = true;

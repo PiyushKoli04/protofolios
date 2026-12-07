@@ -5,21 +5,29 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { getQualityTierConfig } from './qualityTier.js';
 
 /**
- * Creates the WebGLRenderer, scene environment IBL, and post-processing EffectComposer.
- * @param {{ canvas: HTMLCanvasElement, scene: THREE.Scene, camera: THREE.PerspectiveCamera }} options
+ * Creates the WebGLRenderer, scene environment IBL, post-processing composer, and quality-tier controls.
+ * @param {{
+ *   canvas: HTMLCanvasElement,
+ *   scene: THREE.Scene,
+ *   camera: THREE.PerspectiveCamera,
+ *   qualityTier?: import('./qualityTier.js').QualityTierName,
+ * }} options
  */
-export function createEngineRenderer({ canvas, scene, camera }) {
+export function createEngineRenderer({ canvas, scene, camera, qualityTier = 'high' }) {
+  let currentTier = getQualityTierConfig(qualityTier);
+
   const renderer = new THREE.WebGLRenderer({
     canvas,
     antialias: true,
     alpha: false,
     powerPreference: 'high-performance',
   });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, currentTier.maxPixelRatio));
   renderer.setSize(window.innerWidth, window.innerHeight);
-  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.enabled = currentTier.shadows;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.02;
@@ -38,8 +46,18 @@ export function createEngineRenderer({ canvas, scene, camera }) {
     0.65,
     0.86
   );
+  bloomPass.enabled = currentTier.bloom;
   composer.addPass(bloomPass);
   composer.addPass(new OutputPass());
+
+  /** @param {import('./qualityTier.js').QualityTierName} nextTier */
+  function setQualityTier(nextTier) {
+    currentTier = getQualityTierConfig(nextTier);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, currentTier.maxPixelRatio));
+    renderer.shadowMap.enabled = currentTier.shadows;
+    bloomPass.enabled = currentTier.bloom;
+    handleResize();
+  }
 
   function handleResize() {
     const w = window.innerWidth;
@@ -61,6 +79,7 @@ export function createEngineRenderer({ canvas, scene, camera }) {
     return {
       memory: { ...renderer.info.memory },
       render: { ...renderer.info.render },
+      qualityTier: currentTier.name,
     };
   }
 
@@ -77,6 +96,8 @@ export function createEngineRenderer({ canvas, scene, camera }) {
     renderer,
     composer,
     bloomPass,
+    setQualityTier,
+    getQualityTier: () => currentTier,
     render,
     getInfo,
     dispose,

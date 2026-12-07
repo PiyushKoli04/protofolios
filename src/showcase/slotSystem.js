@@ -32,7 +32,7 @@ export function createSlotSystem() {
   /**
    * Places an item into a room slot anchor, validating compatibility and disposing any prior occupant.
    * @param {{
-   *   room: ReturnType<import('../rooms/lounge/index.js').build>,
+   *   room: import('../rooms/lounge/index.js').RoomInstance,
    *   slotId: string,
    *   item: import('../core/store.js').ShowcaseItem,
    *   placement?: Partial<import('../core/store.js').Placement>,

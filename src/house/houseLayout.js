@@ -10,6 +10,8 @@ export const ROOM_PITCH = 5.26;
  * @property {{ col: number, row: number }} gridPos
  * @property {string} [mood]
  * @property {boolean} [hasDoorOnLeft]
+ * @property {boolean} [hasDoorOnBack]
+ * @property {string} [paletteVariant]
  *
  * @typedef {object} HouseDoorSpec
  * @property {string} id
@@ -141,7 +143,7 @@ export function getSteppedRoomId(rooms, currentRoomId, delta) {
 }
 
 /**
- * Default Phase 2 house layout: Lounge + recolored Cool Studio neighbor connected via hallway door.
+ * Default Phase 3 house layout: Lounge hub + Gamer Den + Artist Studio connected via hallway doors.
  * @returns {HouseRoomConfig[]}
  */
 export function createDefaultHouseLayout() {
@@ -155,12 +157,20 @@ export function createDefaultHouseLayout() {
       hasDoorOnLeft: false,
     },
     {
-      id: 'cool-studio',
-      templateId: 'placeholder',
-      name: 'Cool Studio',
+      id: 'gamer-den',
+      templateId: 'gamerDen',
+      name: 'Gamer Den',
       gridPos: { col: 1, row: 0 },
-      mood: 'golden',
+      mood: 'sunset',
       hasDoorOnLeft: true,
+    },
+    {
+      id: 'artist-studio',
+      templateId: 'artistStudio',
+      name: 'Artist Studio',
+      gridPos: { col: 0, row: 1 },
+      mood: 'golden',
+      hasDoorOnBack: true,
     },
   ];
 }

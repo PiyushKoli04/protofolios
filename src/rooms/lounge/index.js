@@ -18,6 +18,20 @@ import { buildShelvesAndDecor } from './shelvesAndDecor.js';
  * @property {{ pos: [number, number, number], target: [number, number, number] }} cameraPose
  *
  * @typedef {'full' | 'overview' | 'neighbor'} RoomQualityMode
+ *
+ * @typedef {object} RoomInstance
+ * @property {{ id: string, name: string, description: string, cameraPresets: Record<string, import('../../engine/stationCamera.js').CameraPose> }} meta
+ * @property {THREE.Group} group
+ * @property {Record<string, THREE.Object3D>} slots
+ * @property {Record<string, SlotDefinition>} slotDefs
+ * @property {{ deskLampLight: THREE.PointLight, mushroomLight: THREE.PointLight, candleLight: THREE.PointLight | null, ledLights: THREE.PointLight[], screenLight?: THREE.PointLight }} lights
+ * @property {any} [monitorController]
+ * @property {(mode: RoomQualityMode) => void} setQualityMode
+ * @property {() => RoomQualityMode} getQualityMode
+ * @property {(moodConfig: any, lampsOn: boolean, isOverview: boolean) => void} applyLighting
+ * @property {(interactiveId: string) => string | null} toggleBuiltIn
+ * @property {(dt: number, elapsed: number) => void} update
+ * @property {() => { geometries: number, materials: number, textures: number }} dispose
  */
 
 export const meta = {

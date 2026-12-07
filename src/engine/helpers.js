@@ -1,4 +1,7 @@
 // @ts-check
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+
 /** @typedef {import('three').Object3D} Object3D */
 /** @typedef {import('three').Material} Material */
 /** @typedef {import('three').Texture} Texture */
@@ -6,6 +9,37 @@
 /** @typedef {import('three').Mesh} Mesh */
 /** @typedef {import('three').Points} Points */
 /** @typedef {import('three').Line} Line */
+
+/**
+ * Merges multiple positioned/rotated Box/Cylinder/etc. meshes sharing a material into one draw call.
+ * Disposes temporary input geometries automatically.
+ * @param {Mesh[]} meshes
+ * @param {Material} material
+ * @returns {Mesh}
+ */
+export function mergeStaticMeshes(meshes, material) {
+  /** @type {BufferGeometry[]} */
+  const baked = [];
+  for (const m of meshes) {
+    m.updateMatrix();
+    const geom = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+    geom.applyMatrix4(m.matrix);
+    // Strip uv if inconsistent across geometries? Keep attributes aligned
+    if (!geom.getAttribute('uv') && geom.getAttribute('position')) {
+      const count = geom.getAttribute('position').count;
+      geom.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(count * 2), 2));
+    }
+    baked.push(geom);
+    m.geometry.dispose();
+  }
+  const merged = mergeGeometries(baked, false);
+  for (const g of baked) g.dispose();
+  if (!merged) {
+    return new THREE.Mesh(new THREE.BufferGeometry(), material);
+  }
+  const result = new THREE.Mesh(merged, material);
+  return enableShadows(result, true, true);
+}
 
 /**
  * Enables castShadow and receiveShadow across all descendant meshes.

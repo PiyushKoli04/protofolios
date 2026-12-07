@@ -15,6 +15,8 @@ import { createHouseOverviewLayer } from './houseOverview.js';
 const DEFAULT_LOADERS = /** @type {Record<string, TemplateLoader>} */ ({
   lounge: () => import('../rooms/lounge/index.js'),
   placeholder: () => import('../rooms/placeholder/index.js'),
+  gamerDen: () => import('../rooms/gamerDen/index.js'),
+  artistStudio: () => import('../rooms/artistStudio/index.js'),
 });
 
 /**
@@ -42,7 +44,7 @@ export function createRoomManager({
   const overviewLayer = createHouseOverviewLayer({ rooms, doors });
   houseGroup.add(overviewLayer.group);
 
-  /** @type {Map<string, ReturnType<import('../rooms/lounge/index.js').build>>} */
+  /** @type {Map<string, import('../rooms/lounge/index.js').RoomInstance>} */
   const loadedRooms = new Map();
   /** @type {Map<string, ReturnType<typeof createSlotSystem>>} */
   const roomSlotSystems = new Map();
@@ -114,6 +116,7 @@ export function createRoomManager({
     const built = tpl.build({
       roomId: cfg.id,
       hasDoorOnLeft: cfg.hasDoorOnLeft,
+      hasDoorOnBack: cfg.hasDoorOnBack,
       hasLeftNiche: !cfg.hasDoorOnLeft,
     });
 
