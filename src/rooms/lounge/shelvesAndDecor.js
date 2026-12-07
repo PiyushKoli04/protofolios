@@ -1,14 +1,9 @@
 // @ts-check
 import * as THREE from 'three';
-import {
-  createBookRow,
-  createBookStack,
-  createBroadLeafPlant,
-  createLatheVessel,
-  enableShadows,
-  seededRng,
-} from './helpers.js';
-import { createCubeBotFaceTexture } from '../textures.js';
+import { enableShadows, seededRng } from '../../engine/helpers.js';
+import { createCubeBotFaceTexture } from '../../engine/textures.js';
+import { createBroadLeafPlant } from '../_shared/plants.js';
+import { createBookRow, createBookStack, createLatheVessel } from '../_shared/shelfKit.js';
 
 /**
  * Builds an orange vase with golden pompom blooms.
@@ -18,7 +13,6 @@ function createPompomFlowerBouquet(vaseMat) {
   const group = new THREE.Group();
   const rng = seededRng(412);
 
-  // Bright orange spherical vase
   const vase = createLatheVessel(
     [
       [0, 0],
@@ -60,7 +54,6 @@ function createPompomFlowerBouquet(vaseMat) {
       color: bloomColors[idx % bloomColors.length],
       roughness: 0.85,
     });
-    // Fluffy cluster of tiny spheres per pompom
     const puff = new THREE.Group();
     puff.position.set(fx, fy, fz);
     const core = new THREE.Mesh(new THREE.IcosahedronGeometry(rad, 1), bloomMat);
@@ -80,28 +73,28 @@ function createPompomFlowerBouquet(vaseMat) {
   return enableShadows(group);
 }
 
+/**
+ * Builds the Lounge tall recessed bookcase, low walnut bookcase, plants, candle, and decor.
+ * @param {ReturnType<import('../../engine/materials.js').createMaterialPalette>} mats
+ */
 export function buildShelvesAndDecor(mats) {
   const group = new THREE.Group();
 
-  // =========================================================================
-  // 1. LEFT WALL RECESSED TALL BOOKCASE (Z = 1.44 .. 2.38, X = -2.67 .. -2.47)
-  // =========================================================================
+  // 1. Left Wall Recessed Tall Bookcase
   const nicheGroup = new THREE.Group();
   const nicheZMin = 1.44;
   const nicheZMax = 2.38;
-  const nicheW = nicheZMax - nicheZMin; // 0.94
-  const nicheZMid = (nicheZMin + nicheZMax) * 0.5; // 1.91
+  const nicheW = nicheZMax - nicheZMin;
+  const nicheZMid = (nicheZMin + nicheZMax) * 0.5;
   const nicheXBack = -2.66;
   const nicheDepth = 0.21;
   const nicheXMid = nicheXBack + nicheDepth * 0.5;
   const boardT = 0.026;
 
-  // Back wood panel
   const backPanel = new THREE.Mesh(new THREE.BoxGeometry(0.016, 2.97, nicheW), mats.darkWalnut);
   backPanel.position.set(nicheXBack, 2.97 * 0.5, nicheZMid);
   nicheGroup.add(enableShadows(backPanel));
 
-  // Side frames + top + center vertical divider
   [-1, 1].forEach((s) => {
     const side = new THREE.Mesh(new THREE.BoxGeometry(nicheDepth, 2.97, boardT), mats.darkWalnut);
     side.position.set(nicheXMid, 2.97 * 0.5, nicheZMid + s * (nicheW * 0.5 - boardT * 0.5));
@@ -115,7 +108,6 @@ export function buildShelvesAndDecor(mats) {
   divider.position.set(nicheXMid, 0.67 + 2.3 * 0.5, nicheZMid);
   nicheGroup.add(enableShadows(divider));
 
-  // Horizontal shelves: Y = 0.67, 1.24, 1.81, 2.38, 2.96
   const shelfHeights = [0.67, 1.24, 1.81, 2.38, 2.96];
   shelfHeights.forEach((sy) => {
     const sh = new THREE.Mesh(new THREE.BoxGeometry(nicheDepth, boardT, nicheW), mats.darkWalnut);
@@ -123,18 +115,15 @@ export function buildShelvesAndDecor(mats) {
     nicheGroup.add(enableShadows(sh));
   });
 
-  // Lower fluted walnut doors (Y = 0.01 .. 0.66)
   [-1, 1].forEach((s) => {
     const door = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.64, nicheW * 0.48), mats.flutedWood);
     door.position.set(nicheXBack + nicheDepth - 0.012, 0.335, nicheZMid + s * (nicheW * 0.245));
     nicheGroup.add(enableShadows(door));
   });
 
-  // Props inside the 8 cubbies (left col Z = 2.13, right col Z = 1.69)
   const colLeftZ = 2.13;
   const colRightZ = 1.69;
 
-  // Row 4 Top (Y = 2.393)
   const sageVase = createLatheVessel(
     [
       [0, 0],
@@ -166,7 +155,6 @@ export function buildShelvesAndDecor(mats) {
   darkBottle.position.set(nicheXMid + 0.01, 2.393, colRightZ);
   nicheGroup.add(darkBottle);
 
-  // Row 3 (Y = 1.823) -> Glowing Orange Candle + Retro White Square Clock
   const candleJar = new THREE.Mesh(
     new THREE.CylinderGeometry(0.068, 0.064, 0.17, 20),
     mats.candleGlow
@@ -189,7 +177,6 @@ export function buildShelvesAndDecor(mats) {
   cubbyClockDial.position.set(nicheXMid + 0.046, 1.823 + 0.07, colRightZ);
   nicheGroup.add(enableShadows(cubbyClock), cubbyClockDial);
 
-  // Row 2 (Y = 1.253) -> Dusty lavender vase + Horizontal books
   const lavenderMat = new THREE.MeshStandardMaterial({ color: 0x7d7484, roughness: 0.5 });
   const lavVase = createLatheVessel(
     [
@@ -206,12 +193,11 @@ export function buildShelvesAndDecor(mats) {
   lavVase.position.set(nicheXMid + 0.01, 1.253, colLeftZ);
   nicheGroup.add(lavVase);
 
-  const cubbyStack = createBookStack(4, 0.22, 0.15, 211);
+  const cubbyStack = createBookStack(mats.pageMat, 4, 0.22, 0.15, 211);
   cubbyStack.position.set(nicheXMid + 0.01, 1.253, colRightZ);
   nicheGroup.add(cubbyStack);
 
-  // Row 1 (Y = 0.683) -> Books + green bowl on left, books + terracotta vase on right
-  const cubbyBooksL = createBookRow(5, 0.24, 0.22, 0.15, 222);
+  const cubbyBooksL = createBookRow(mats.pageMat, 5, 0.24, 0.22, 0.15, 222);
   cubbyBooksL.rotation.y = Math.PI * 0.5;
   cubbyBooksL.position.set(nicheXMid + 0.01, 0.683, colLeftZ + 0.12);
   nicheGroup.add(cubbyBooksL);
@@ -233,7 +219,6 @@ export function buildShelvesAndDecor(mats) {
 
   group.add(nicheGroup);
 
-  // Tall Floor Plant in front of Left Niche
   const floorPlant = createBroadLeafPlant({
     potMat: mats.creamCeramic,
     leafMat: mats.leafRich,
@@ -248,32 +233,27 @@ export function buildShelvesAndDecor(mats) {
   floorPlant.position.set(-2.02, 0, 1.92);
   group.add(floorPlant);
 
-  // =========================================================================
-  // 2. RIGHT WALL LONG LOW WALNUT BOOKCASE (X = -1.92 .. +2.38, Z = -2.49 .. -1.94)
-  // =========================================================================
+  // 2. Right Wall Long Low Walnut Bookcase
   const lowGroup = new THREE.Group();
   const lowXMin = -1.92;
   const lowXMax = 2.38;
-  const lowW = lowXMax - lowXMin; // 4.30
-  const lowXMid = (lowXMin + lowXMax) * 0.5; // +0.23
+  const lowW = lowXMax - lowXMin;
+  const lowXMid = (lowXMin + lowXMax) * 0.5;
   const lowD = 0.54;
-  const lowZMid = -2.49 + lowD * 0.5; // -2.22
+  const lowZMid = -2.49 + lowD * 0.5;
   const lowH = 0.92;
   const t = 0.036;
 
-  // Top, Middle, and Bottom Planks
   [t * 0.5, lowH * 0.5, lowH - t * 0.5].forEach((py) => {
     const plank = new THREE.Mesh(new THREE.BoxGeometry(lowW, t, lowD), mats.walnut);
     plank.position.set(lowXMid, py, lowZMid);
     lowGroup.add(enableShadows(plank));
   });
 
-  // Back Board
   const lowBack = new THREE.Mesh(new THREE.BoxGeometry(lowW, lowH, 0.02), mats.darkWalnut);
   lowBack.position.set(lowXMid, lowH * 0.5, -2.48);
   lowGroup.add(enableShadows(lowBack));
 
-  // 5 Vertical Dividers -> 4 equal columns
   const colW = (lowW - t) / 4;
   for (let c = 0; c <= 4; c++) {
     const vx = lowXMin + t * 0.5 + c * colW;
@@ -282,12 +262,10 @@ export function buildShelvesAndDecor(mats) {
     lowGroup.add(enableShadows(vert));
   }
 
-  // Cubby Contents (4 columns x 2 rows)
   const topCubbyY = lowH * 0.5 + t * 0.5;
   const botCubbyY = t;
   const colCenters = [0, 1, 2, 3].map((c) => lowXMin + t * 0.5 + (c + 0.5) * colW);
 
-  // Bottom Col 0: Cute White Cube Robot Character + small book stack
   const botGroup = new THREE.Group();
   botGroup.position.set(colCenters[0] - 0.16, botCubbyY + 0.095, lowZMid + 0.08);
   botGroup.rotation.y = 0.18;
@@ -303,17 +281,15 @@ export function buildShelvesAndDecor(mats) {
   botGroup.add(enableShadows(cubeBot));
   lowGroup.add(botGroup);
 
-  const b0Stack = createBookStack(3, 0.24, 0.18, 301);
+  const b0Stack = createBookStack(mats.pageMat, 3, 0.24, 0.18, 301);
   b0Stack.position.set(colCenters[0] + 0.18, botCubbyY, lowZMid + 0.04);
   lowGroup.add(b0Stack);
 
-  // Top Col 0: Full cozy row of vertical books
-  const t0Books = createBookRow(12, 0.65, 0.29, 0.2, 310);
+  const t0Books = createBookRow(mats.pageMat, 12, 0.65, 0.29, 0.2, 310);
   t0Books.position.set(colCenters[0] - 0.36, topCubbyY, lowZMid + 0.04);
   lowGroup.add(t0Books);
 
-  // Top Col 1: Book stack + sculptural white S-curve bookend/lamp piece
-  const t1Stack = createBookStack(3, 0.26, 0.19, 320);
+  const t1Stack = createBookStack(mats.pageMat, 3, 0.26, 0.19, 320);
   t1Stack.position.set(colCenters[1] - 0.2, topCubbyY, lowZMid + 0.04);
   lowGroup.add(t1Stack);
 
@@ -335,26 +311,23 @@ export function buildShelvesAndDecor(mats) {
   sculpture.position.set(colCenters[1] + 0.15, topCubbyY, lowZMid + 0.06);
   lowGroup.add(enableShadows(sculpture));
 
-  // Bottom Col 1 & 2: Rows of vertical books
-  const b1Books = createBookRow(13, 0.72, 0.29, 0.2, 330);
+  const b1Books = createBookRow(mats.pageMat, 13, 0.72, 0.29, 0.2, 330);
   b1Books.position.set(colCenters[1] - 0.38, botCubbyY, lowZMid + 0.04);
   lowGroup.add(b1Books);
 
-  const b2Books = createBookRow(12, 0.68, 0.28, 0.2, 340);
+  const b2Books = createBookRow(mats.pageMat, 12, 0.68, 0.28, 0.2, 340);
   b2Books.position.set(colCenters[2] - 0.36, botCubbyY, lowZMid + 0.04);
   lowGroup.add(b2Books);
 
-  // Top Col 2 & 3: Natural spaced book clusters
-  const t2Stack = createBookStack(4, 0.24, 0.18, 350);
+  const t2Stack = createBookStack(mats.pageMat, 4, 0.24, 0.18, 350);
   t2Stack.position.set(colCenters[2] + 0.14, topCubbyY, lowZMid + 0.03);
   lowGroup.add(t2Stack);
 
-  const t3Books = createBookRow(6, 0.32, 0.26, 0.18, 360);
+  const t3Books = createBookRow(mats.pageMat, 6, 0.32, 0.26, 0.18, 360);
   t3Books.position.set(colCenters[3] - 0.34, topCubbyY, lowZMid + 0.04);
   lowGroup.add(t3Books);
 
-  // Bottom Col 3: Book stack + small round pot
-  const b3Stack = createBookStack(3, 0.25, 0.18, 370);
+  const b3Stack = createBookStack(mats.pageMat, 3, 0.25, 0.18, 370);
   b3Stack.position.set(colCenters[3] - 0.18, botCubbyY, lowZMid + 0.04);
   lowGroup.add(b3Stack);
 
@@ -372,8 +345,6 @@ export function buildShelvesAndDecor(mats) {
   smallBowl.position.set(colCenters[3] + 0.22, botCubbyY, lowZMid + 0.06);
   lowGroup.add(smallBowl);
 
-  // Top Surface Props of Long Low Bookcase (Y = lowH = 0.92)
-  // Left-side tall peach amphora vase
   const amphora = createLatheVessel(
     [
       [0, 0],
@@ -390,12 +361,10 @@ export function buildShelvesAndDecor(mats) {
   amphora.position.set(-1.58, lowH, -2.26);
   lowGroup.add(amphora);
 
-  // Orange round vase with golden pompom flowers
   const flowers = createPompomFlowerBouquet(mats.orangeCeramic);
   flowers.position.set(-1.14, lowH, -2.14);
   lowGroup.add(flowers);
 
-  // Far-Right Mushroom Glowing Table Lamp
   const mushGroup = new THREE.Group();
   mushGroup.position.set(1.66, lowH, -2.15);
 
@@ -425,7 +394,6 @@ export function buildShelvesAndDecor(mats) {
   mushGroup.add(mushStem, mushDome, mushLight);
   lowGroup.add(mushGroup);
 
-  // Far-Right Corner Potted Plant on Bookcase
   const rightPlant = createBroadLeafPlant({
     potMat: mats.creamCeramic,
     leafMat: mats.leafRich,

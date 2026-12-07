@@ -1,20 +1,20 @@
 // @ts-check
 import * as THREE from 'three';
-import { createRadialGlowTexture, createStudioBackdropTexture } from '../textures.js';
-import { seededRng } from './helpers.js';
+import { createRadialGlowTexture, createStudioBackdropTexture } from './textures.js';
+import { disposeObject3D, seededRng } from './helpers.js';
 
 /**
- * Builds directional sunlight, bounce lights, sunbeams, dust motes, and mood controls.
+ * Builds directional sunlight, bounce lights, sunbeams, dust motes, studio ground glow, and mood controls.
  * @param {THREE.Scene} scene
- * @param {ReturnType<import('../materials.js').createMaterialPalette>} mats
+ * @param {ReturnType<import('./materials.js').createMaterialPalette>} mats
  * @param {{ deskLampLight: THREE.PointLight, mushroomLight: THREE.PointLight, candleLight: THREE.PointLight, ledLights: THREE.PointLight[] }} lightsRegistry
  */
-export function buildAtmosphere(scene, mats, lightsRegistry) {
+export function createAtmosphere(scene, mats, lightsRegistry) {
   const group = new THREE.Group();
   const studioBackdrop = createStudioBackdropTexture();
   scene.background = studioBackdrop.texture;
 
-  // 1. Primary Window Sunlight (casts real 3x3 window muntin grid squarely onto the rug!)
+  // 1. Primary Window Sunlight (casts real 3x3 window muntin grid squarely onto the rug)
   const sunLight = new THREE.DirectionalLight(0xffd79e, 3.15);
   sunLight.position.set(0.75, 6.6, -7.5);
   sunLight.target.position.set(0.0, 1.2, 0.0);
@@ -30,11 +30,11 @@ export function buildAtmosphere(scene, mats, lightsRegistry) {
   sunLight.shadow.normalBias = 0.016;
   group.add(sunLight, sunLight.target);
 
-  // 2. Warm Global Hemisphere Bounce (honey floor bounce + warm sky)
+  // 2. Warm Global Hemisphere Bounce
   const hemiLight = new THREE.HemisphereLight(0xffe9ca, 0x7a624a, 0.78);
   group.add(hemiLight);
 
-  // 3. Soft Isometric Front-Left Rim Fill (keeps cutaway edges & cubbies warm)
+  // 3. Soft Isometric Front-Left Rim Fill
   const fillLight = new THREE.DirectionalLight(0xffe5c4, 0.42);
   fillLight.position.set(-5.0, 4.5, 5.5);
   group.add(fillLight);
@@ -101,7 +101,6 @@ export function buildAtmosphere(scene, mats, lightsRegistry) {
   studioGround.receiveShadow = true;
   group.add(studioGround);
 
-  // Subtle ambient reflection glow streaks beneath the diorama slab (matches reference floor glow)
   const glowTex = createRadialGlowTexture('rgba(255, 224, 178, 0.42)', 'rgba(255, 224, 178, 0)');
   const reflectionGlow = new THREE.Mesh(
     new THREE.PlaneGeometry(6.8, 6.8),
@@ -116,7 +115,6 @@ export function buildAtmosphere(scene, mats, lightsRegistry) {
   reflectionGlow.position.set(-0.2, -0.168, 0.2);
   group.add(reflectionGlow);
 
-  // Soft warm window reflection streak in front-left foreground floor like reference
   const streakMat = new THREE.MeshBasicMaterial({
     map: glowTex,
     transparent: true,
@@ -137,7 +135,6 @@ export function buildAtmosphere(scene, mats, lightsRegistry) {
 
   scene.add(group);
 
-  // Mood presets
   const MOODS = {
     golden: {
       bgTop: '#c4c2aa',
@@ -195,6 +192,7 @@ export function buildAtmosphere(scene, mats, lightsRegistry) {
     },
   };
 
+  /** @type {'golden' | 'sunset' | 'night'} */
   let currentMood = 'golden';
   let lampsOn = true;
 
@@ -237,19 +235,31 @@ export function buildAtmosphere(scene, mats, lightsRegistry) {
     mats.ledWashMat.opacity = lampsOn ? (currentMood === 'night' ? 0.8 : 0.55) : 0.0;
   }
 
+  /**
+   * Switches active lighting mood.
+   * @param {string} moodName
+   */
   function setMood(moodName) {
-    if (!MOODS[moodName]) return;
-    currentMood = moodName;
-    applyLightingState();
+    if (moodName === 'golden' || moodName === 'sunset' || moodName === 'night') {
+      currentMood = moodName;
+      applyLightingState();
+    }
   }
 
+  /**
+   * Enables or disables all warm room lamps and LED strips.
+   * @param {boolean} enabled
+   */
   function setLampsEnabled(enabled) {
     lampsOn = enabled;
     applyLightingState();
   }
 
+  /**
+   * Updates animated candle flicker and floating dust motes.
+   * @param {number} elapsed
+   */
   function update(elapsed) {
-    // Gentle organic candle flicker & subtle floating dust motes
     if (lampsOn) {
       const boost = MOODS[currentMood].lampBoost;
       const flicker = 1.0 + Math.sin(elapsed * 5.2) * 0.06 + Math.sin(elapsed * 11.7) * 0.04;
@@ -268,12 +278,22 @@ export function buildAtmosphere(scene, mats, lightsRegistry) {
     posAttr.needsUpdate = true;
   }
 
+  function dispose() {
+    sunLight.shadow.map?.dispose();
+    studioBackdrop.texture.dispose();
+    scene.background = null;
+    disposeObject3D(group);
+    scene.remove(group);
+  }
+
   applyLightingState();
 
   return {
+    group,
     setMood,
     setLampsEnabled,
     isLampsEnabled: () => lampsOn,
     update,
+    dispose,
   };
 }

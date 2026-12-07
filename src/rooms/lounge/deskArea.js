@@ -1,15 +1,13 @@
 // @ts-check
 import * as THREE from 'three';
+import { enableShadows } from '../../engine/helpers.js';
+import { createMiniClockTexture, createMonitorDisplayTexture } from '../../engine/textures.js';
 import {
-  createBookRow,
-  createBookStack,
   createBroadLeafPlant,
-  createLatheVessel,
   createSucculentPlant,
-  enableShadows,
-  seededRng,
-} from './helpers.js';
-import { createMiniClockTexture, createMonitorDisplayTexture } from '../textures.js';
+  createTrailingPothos,
+} from '../_shared/plants.js';
+import { createBookRow, createBookStack, createLatheVessel } from '../_shared/shelfKit.js';
 
 /**
  * Builds a curved planar geometry for the ultrawide display.
@@ -25,98 +23,23 @@ function createCurvedPanelGeometry(width, height, curveDepth, segX = 32) {
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);
     const t = x / halfW;
-    // Curve edges forward (+Z local) towards viewer
     pos.setZ(i, t * t * curveDepth);
   }
   geo.computeVertexNormals();
   return geo;
 }
 
-function createTrailingPothos(potMat, leafMat, leafLightMat, soilMat) {
-  const group = new THREE.Group();
-  const rng = seededRng(808);
-
-  const pot = createLatheVessel(
-    [
-      [0, 0],
-      [0.068, 0],
-      [0.088, 0.13],
-      [0.078, 0.13],
-      [0.072, 0.1],
-      [0, 0.1],
-    ],
-    potMat,
-    20
-  );
-  group.add(pot);
-
-  const soil = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.072, 0.015, 16), soilMat);
-  soil.position.y = 0.105;
-  group.add(soil);
-
-  // Leaf blade geometry
-  const leafShape = new THREE.Shape();
-  leafShape.moveTo(0, 0);
-  leafShape.bezierCurveTo(0.028, 0.015, 0.032, 0.045, 0, 0.075);
-  leafShape.bezierCurveTo(-0.032, 0.045, -0.028, 0.015, 0, 0);
-  const leafGeo = new THREE.ShapeGeometry(leafShape, 6);
-
-  // Crown bush leaves
-  for (let i = 0; i < 12; i++) {
-    const a = (i / 12) * Math.PI * 2 + rng() * 0.4;
-    const leaf = new THREE.Mesh(leafGeo, i % 2 === 0 ? leafMat : leafLightMat);
-    leaf.position.set(Math.cos(a) * 0.04, 0.125 + rng() * 0.04, Math.sin(a) * 0.04);
-    leaf.rotation.order = 'YXZ';
-    leaf.rotation.y = a;
-    leaf.rotation.x = 0.75 + rng() * 0.5;
-    leaf.scale.setScalar(0.85 + rng() * 0.45);
-    group.add(leaf);
-  }
-
-  // Trailing vines hanging down over the front (+X in world -> local +X/+Z)
-  const vineDefs = [
-    { startZ: -0.03, drop: 0.62, swayZ: -0.06, outX: 0.16 },
-    { startZ: 0.02, drop: 0.78, swayZ: 0.05, outX: 0.18 },
-    { startZ: 0.06, drop: 0.5, swayZ: 0.09, outX: 0.15 },
-    { startZ: -0.06, drop: 0.44, swayZ: -0.09, outX: 0.14 },
-  ];
-
-  vineDefs.forEach((v, idx) => {
-    const curve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(0.02, 0.12, v.startZ),
-      new THREE.Vector3(v.outX * 0.7, 0.14, v.startZ + v.swayZ * 0.3),
-      new THREE.Vector3(v.outX, -0.08, v.startZ + v.swayZ * 0.6),
-      new THREE.Vector3(v.outX + 0.02, -v.drop * 0.55, v.startZ + v.swayZ),
-      new THREE.Vector3(v.outX - 0.01, -v.drop, v.startZ + v.swayZ * 0.7),
-    ]);
-    const vineGeo = new THREE.TubeGeometry(curve, 18, 0.0045, 5, false);
-    const vine = new THREE.Mesh(vineGeo, leafMat);
-    group.add(vine);
-
-    const steps = 11;
-    for (let s = 2; s <= steps; s++) {
-      const t = s / steps;
-      const pt = curve.getPoint(t);
-      const leaf = new THREE.Mesh(leafGeo, (s + idx) % 3 === 0 ? leafLightMat : leafMat);
-      leaf.position.copy(pt);
-      leaf.rotation.order = 'YXZ';
-      leaf.rotation.y = (s % 2 === 0 ? 1 : -1) * (0.7 + rng() * 0.7) + Math.PI * 0.5;
-      leaf.rotation.x = 1.2 + rng() * 0.55;
-      leaf.scale.setScalar(0.68 + rng() * 0.42);
-      group.add(leaf);
-    }
-  });
-
-  return enableShadows(group);
-}
-
+/**
+ * Builds the Lounge desk, 5-drawer unit, floating shelves, monitor, lamp, and accessories.
+ * @param {ReturnType<import('../../engine/materials.js').createMaterialPalette>} mats
+ */
 export function buildDeskArea(mats) {
   const group = new THREE.Group();
   const deskY = 0.89;
   const deskZCenter = -0.34;
   const deskLength = 2.96;
   const deskDepth = 0.94;
-  const deskXCenter = -2.5 + deskDepth * 0.5; // -2.03
+  const deskXCenter = -2.5 + deskDepth * 0.5;
 
   // 1. White Tabletop
   const tabletop = new THREE.Mesh(
@@ -126,7 +49,7 @@ export function buildDeskArea(mats) {
   tabletop.position.set(deskXCenter, deskY - 0.0225, deskZCenter);
   group.add(enableShadows(tabletop));
 
-  // 2. Alex 5-Drawer Unit on left side of desk (Z = +0.58 .. +1.12)
+  // 2. Alex 5-Drawer Unit
   const drawerUnitW = 0.54;
   const drawerUnitD = 0.86;
   const drawerUnitH = deskY - 0.045;
@@ -140,7 +63,6 @@ export function buildDeskArea(mats) {
   drawerBody.position.set(drawerX - 0.01, drawerUnitH * 0.5, drawerZ);
   group.add(enableShadows(drawerBody));
 
-  // 5 Individual Drawer Fronts + Recessed Finger Pulls facing +X
   const drawerCount = 5;
   const gap = 0.012;
   const eachH = (drawerUnitH - gap * (drawerCount + 1)) / drawerCount;
@@ -176,7 +98,6 @@ export function buildDeskArea(mats) {
   deskLedMesh.position.set(-2.488, deskY - 0.01, deskZCenter);
   ledGroup.add(deskLedMesh);
 
-  // Soft wall-wash glow halo along wall behind desk
   const deskWash = new THREE.Mesh(
     new THREE.PlaneGeometry(deskLength - 0.08, 0.64),
     mats.ledWashMat
@@ -185,7 +106,6 @@ export function buildDeskArea(mats) {
   deskWash.position.set(-2.495, deskY + 0.1, deskZCenter);
   ledGroup.add(deskWash);
 
-  // Floating Shelves
   const shelfW = 2.34;
   const shelfD = 0.32;
   const shelfT = 0.045;
@@ -209,7 +129,6 @@ export function buildDeskArea(mats) {
   });
   group.add(ledGroup);
 
-  // Wall-washing warm glow lights for LED strips
   const ledLightDesk = new THREE.PointLight(0xffb56b, 0.85, 2.4, 1.8);
   ledLightDesk.position.set(-2.36, 1.05, deskZCenter);
   const ledLightShelf1 = new THREE.PointLight(0xffb56b, 0.65, 2.0, 1.8);
@@ -218,11 +137,10 @@ export function buildDeskArea(mats) {
   ledLightShelf2.position.set(-2.36, shelfY2 + 0.12, shelfZ);
   group.add(ledLightDesk, ledLightShelf1, ledLightShelf2);
 
-  // 4. Floating Shelf Decor (Top shelf Y = 2.502, Bottom shelf Y = 2.002)
+  // 4. Floating Shelf Decor
   const topSurf = shelfY2 + shelfT * 0.5;
   const botSurf = shelfY1 + shelfT * 0.5;
 
-  // Top Shelf: cream round pebble vase, tilted books, row of books, dark charcoal vase
   const pebbleVase = createLatheVessel(
     [
       [0, 0],
@@ -239,12 +157,12 @@ export function buildDeskArea(mats) {
   pebbleVase.position.set(-2.33, topSurf, 0.36);
   group.add(pebbleVase);
 
-  const topStack = createBookStack(3, 0.21, 0.16, 11);
+  const topStack = createBookStack(mats.pageMat, 3, 0.21, 0.16, 11);
   topStack.position.set(-2.33, topSurf, -0.02);
   topStack.rotation.y = 0.2;
   group.add(topStack);
 
-  const topBookRow = createBookRow(8, 0.44, 0.23, 0.16, 22);
+  const topBookRow = createBookRow(mats.pageMat, 8, 0.44, 0.23, 0.16, 22);
   topBookRow.rotation.y = Math.PI * 0.5;
   topBookRow.position.set(-2.34, topSurf, -0.35);
   group.add(topBookRow);
@@ -265,17 +183,16 @@ export function buildDeskArea(mats) {
   darkVase.position.set(-2.32, topSurf, -1.32);
   group.add(darkVase);
 
-  // Bottom Shelf: hanging pothos, book row, stack, small succulent, angled book
   const pothos = createTrailingPothos(mats.charcoalMat, mats.leafRich, mats.leafLight, mats.soil);
   pothos.position.set(-2.3, botSurf, 0.54);
   group.add(pothos);
 
-  const botBookRow = createBookRow(6, 0.32, 0.21, 0.16, 33);
+  const botBookRow = createBookRow(mats.pageMat, 6, 0.32, 0.21, 0.16, 33);
   botBookRow.rotation.y = Math.PI * 0.5;
   botBookRow.position.set(-2.34, botSurf, 0.26);
   group.add(botBookRow);
 
-  const botStack = createBookStack(3, 0.22, 0.15, 45);
+  const botStack = createBookStack(mats.pageMat, 3, 0.22, 0.15, 45);
   botStack.position.set(-2.33, botSurf, -0.34);
   botStack.rotation.y = -0.15;
   group.add(botStack);
@@ -284,7 +201,7 @@ export function buildDeskArea(mats) {
   shelfSucculent.position.set(-2.31, botSurf, -0.82);
   group.add(shelfSucculent);
 
-  const rightEndBooks = createBookStack(2, 0.22, 0.16, 99);
+  const rightEndBooks = createBookStack(mats.pageMat, 2, 0.22, 0.16, 99);
   rightEndBooks.position.set(-2.32, botSurf, -1.32);
   rightEndBooks.rotation.y = 0.35;
   group.add(rightEndBooks);
@@ -293,7 +210,6 @@ export function buildDeskArea(mats) {
   const monitorGroup = new THREE.Group();
   monitorGroup.position.set(-2.22, deskY, -0.34);
 
-  // Stand arm & base
   const standBase = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.014, 0.22), mats.monitorFrame);
   standBase.position.set(-0.14, 0.007, 0);
   const standNeck = new THREE.Mesh(
@@ -305,7 +221,6 @@ export function buildDeskArea(mats) {
   standArm.position.set(-0.08, 0.42, 0);
   monitorGroup.add(enableShadows(standBase), enableShadows(standNeck), enableShadows(standArm));
 
-  // Curved screen mesh
   const screenW = 1.44;
   const screenH = 0.58;
   const curveDepth = 0.11;
@@ -323,13 +238,12 @@ export function buildDeskArea(mats) {
 
   const screenHolder = new THREE.Group();
   screenHolder.position.set(0.02, 0.46, 0);
-  screenHolder.rotation.y = Math.PI * 0.5; // local +Z faces +X into the room
+  screenHolder.rotation.y = Math.PI * 0.5;
 
   const screenMesh = new THREE.Mesh(screenGeo, screenMat);
   screenMesh.name = 'interactive-monitor';
   screenHolder.add(screenMesh);
 
-  // Curved rear shell & bezel behind screen
   const backShellGeo = createCurvedPanelGeometry(screenW + 0.036, screenH + 0.036, curveDepth, 36);
   const backShell = new THREE.Mesh(
     backShellGeo,
@@ -344,7 +258,6 @@ export function buildDeskArea(mats) {
   backShell.castShadow = true;
   screenHolder.add(backShell);
 
-  // Bottom chin bezel
   const chinGeo = createCurvedPanelGeometry(screenW + 0.036, 0.024, curveDepth, 36);
   const chin = new THREE.Mesh(chinGeo, mats.monitorFrame);
   chin.position.set(0, -screenH * 0.5 - 0.008, 0.004);
@@ -352,7 +265,6 @@ export function buildDeskArea(mats) {
 
   monitorGroup.add(screenHolder);
 
-  // Subtle screen glow light
   const screenLight = new THREE.PointLight(0xffcb96, 0.5, 1.4, 2);
   screenLight.position.set(0.28, 0.46, 0);
   monitorGroup.add(screenLight);
@@ -364,13 +276,11 @@ export function buildDeskArea(mats) {
   deskMat.receiveShadow = true;
   group.add(deskMat);
 
-  // Keyboard
   const kbGroup = new THREE.Group();
   kbGroup.position.set(-1.92, deskY + 0.016, -0.26);
   const kbBody = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.018, 0.42), mats.charcoalMat);
   kbGroup.add(enableShadows(kbBody));
 
-  // Subtle warm keyboard backlight plate
   const kbGlow = new THREE.Mesh(
     new THREE.BoxGeometry(0.145, 0.006, 0.4),
     new THREE.MeshStandardMaterial({
@@ -382,7 +292,6 @@ export function buildDeskArea(mats) {
   kbGlow.position.y = 0.008;
   kbGroup.add(kbGlow);
 
-  // Keycap grid rows
   const keyMatLight = new THREE.MeshStandardMaterial({ color: 0xe9dfd2, roughness: 0.55 });
   const keyMatAccent = new THREE.MeshStandardMaterial({ color: 0x3b383b, roughness: 0.55 });
   for (let r = 0; r < 5; r++) {
@@ -401,13 +310,12 @@ export function buildDeskArea(mats) {
   }
   group.add(kbGroup);
 
-  // Mouse
   const mouse = new THREE.Mesh(new THREE.SphereGeometry(0.042, 16, 12), mats.charcoalMat);
   mouse.scale.set(1.25, 0.58, 0.85);
   mouse.position.set(-1.89, deskY + 0.016, -0.76);
   group.add(enableShadows(mouse));
 
-  // 7. Cylindrical Glowing Desk Lamp (Left of desk)
+  // 7. Cylindrical Glowing Desk Lamp
   const lampGroup = new THREE.Group();
   lampGroup.position.set(-2.26, deskY, 0.92);
 
@@ -433,13 +341,12 @@ export function buildDeskArea(mats) {
   lampGroup.add(enableShadows(lampBase), lampShade, lampCap, deskLampLight);
   group.add(lampGroup);
 
-  // 8. Desk Accessories: Book Stack, Pen Cup, Mini Clock, Terracotta Plant, Mug on Coaster
-  const deskBooks = createBookStack(3, 0.24, 0.17, 150);
+  // 8. Desk Accessories
+  const deskBooks = createBookStack(mats.pageMat, 3, 0.24, 0.17, 150);
   deskBooks.position.set(-1.82, deskY, 0.86);
   deskBooks.rotation.y = 0.35;
   group.add(deskBooks);
 
-  // Ribbed Pen Cup + Pens
   const penCupGroup = new THREE.Group();
   penCupGroup.position.set(-2.24, deskY, 0.56);
   const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.04, 0.11, 18), mats.creamCeramic);
@@ -458,7 +365,6 @@ export function buildDeskArea(mats) {
   }
   group.add(penCupGroup);
 
-  // Mini Retro Desk Clock
   const clockGroup = new THREE.Group();
   clockGroup.position.set(-2.14, deskY, 0.26);
   clockGroup.rotation.y = Math.PI * 0.36;
@@ -472,7 +378,6 @@ export function buildDeskArea(mats) {
   clockGroup.add(enableShadows(clockCase), clockFace);
   group.add(clockGroup);
 
-  // Small Potted Striped Plant on right side of desk
   const deskPlant = createBroadLeafPlant({
     potMat: mats.terracotta,
     leafMat: mats.leafRich,
@@ -487,7 +392,6 @@ export function buildDeskArea(mats) {
   deskPlant.position.set(-2.22, deskY, -1.24);
   group.add(deskPlant);
 
-  // Ceramic Coffee Mug on dark coaster
   const mugGroup = new THREE.Group();
   mugGroup.position.set(-1.95, deskY, -1.52);
   const coaster = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.008, 0.11), mats.charcoalMat);

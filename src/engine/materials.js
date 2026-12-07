@@ -9,9 +9,10 @@ import {
   createWalnutWoodTexture,
   createWoodFloorTextures,
 } from './textures.js';
+import { disposeMaterial } from './helpers.js';
 
 /**
- * Creates the shared PBR material palette for the Studio room.
+ * Creates a shared PBR material palette with explicit resource disposal.
  */
 export function createMaterialPalette() {
   const floorTex = createWoodFloorTextures();
@@ -227,7 +228,12 @@ export function createMaterialPalette() {
     roughness: 0.95,
   });
 
-  return {
+  const pageMat = new THREE.MeshStandardMaterial({
+    color: 0xf1e6d2,
+    roughness: 0.9,
+  });
+
+  const materials = {
     plasterWall,
     plasterTrim,
     dioramaSlab,
@@ -259,5 +265,19 @@ export function createMaterialPalette() {
     leafRich,
     leafLight,
     soil,
+    pageMat,
+  };
+
+  function dispose() {
+    const texSet = new Set();
+    const matSet = new Set();
+    for (const mat of Object.values(materials)) {
+      disposeMaterial(mat, texSet, matSet);
+    }
+  }
+
+  return {
+    ...materials,
+    dispose,
   };
 }

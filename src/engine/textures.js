@@ -694,3 +694,82 @@ export function createLinearWashTexture() {
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
+
+/**
+ * Generates an original procedural abstract artwork CanvasTexture for Frame slots.
+ * @param {string} [title]
+ * @param {number} [seed]
+ * @param {string} [accentHex]
+ */
+export function createFrameArtworkTexture(
+  title = 'Golden Horizon',
+  seed = 101,
+  accentHex = '#e48d57'
+) {
+  const w = 512;
+  const h = 640;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+  const rng = createRng(seed);
+
+  // Cream warm archival paper mat
+  ctx.fillStyle = '#f6efe3';
+  ctx.fillRect(0, 0, w, h);
+
+  // Inner artwork window
+  const pad = 42;
+  const aw = w - pad * 2;
+  const ah = h - pad * 2 - 32;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(pad, pad, aw, ah);
+  ctx.clip();
+
+  // Warm sunset / painterly gradient
+  const sky = ctx.createLinearGradient(pad, pad, pad, pad + ah);
+  sky.addColorStop(0, '#f3d8b8');
+  sky.addColorStop(0.55, accentHex);
+  sky.addColorStop(1, '#4c465d');
+  ctx.fillStyle = sky;
+  ctx.fillRect(pad, pad, aw, ah);
+
+  // Stylized warm sun circle
+  ctx.fillStyle = 'rgba(255, 244, 212, 0.9)';
+  ctx.beginPath();
+  ctx.arc(pad + aw * (0.35 + rng() * 0.3), pad + ah * 0.36, 62, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Minimalist layered geometric hills
+  const hillColors = ['#9c655c', '#694a59', '#3b3349'];
+  hillColors.forEach((col, i) => {
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    const baseY = pad + ah * (0.56 + i * 0.13);
+    ctx.moveTo(pad, baseY + (rng() - 0.5) * 28);
+    ctx.bezierCurveTo(
+      pad + aw * 0.33,
+      baseY - 45 + rng() * 50,
+      pad + aw * 0.66,
+      baseY + 35 - rng() * 45,
+      pad + aw,
+      baseY + (rng() - 0.5) * 24
+    );
+    ctx.lineTo(pad + aw, pad + ah);
+    ctx.lineTo(pad, pad + ah);
+    ctx.closePath();
+    ctx.fill();
+  });
+  ctx.restore();
+
+  // Subtle caption on cream mat
+  ctx.fillStyle = '#5c4f44';
+  ctx.font = '600 18px "Segoe UI", sans-serif';
+  ctx.fillText(title, pad, h - 30);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}

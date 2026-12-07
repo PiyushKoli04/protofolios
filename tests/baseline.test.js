@@ -32,43 +32,22 @@ function installDomStubs() {
   }
 }
 
-describe('Phase 0 Studio Baseline', () => {
+describe('Lounge Template Baseline', () => {
   beforeAll(() => {
     installDomStubs();
   });
 
-  it('builds complete room scene without NaN geometry or missing materials', async () => {
-    const { createMaterialPalette } = await import('../src/materials.js');
-    const { buildRoomShell } = await import('../src/room/shell.js');
-    const { buildDeskArea } = await import('../src/room/deskArea.js');
-    const { buildErgonomicChair } = await import('../src/room/chair.js');
-    const { buildShelvesAndDecor } = await import('../src/room/shelvesAndDecor.js');
-    const { buildAtmosphere } = await import('../src/room/atmosphere.js');
-
-    const mats = createMaterialPalette();
-    expect(mats.ledWashMat).toBeDefined();
-    expect(mats.windowSky).toBeDefined();
-
-    const shell = buildRoomShell(mats);
-    const desk = buildDeskArea(mats);
-    const chair = buildErgonomicChair(mats);
-    const decor = buildShelvesAndDecor(mats);
-
+  it('builds complete Lounge scene without NaN geometry or missing interactive props', async () => {
+    const loungeModule = await import('../src/rooms/lounge/index.js');
     const scene = new THREE.Scene();
-    scene.add(shell.group, desk.group, chair, decor.group);
-
-    const atmosphere = buildAtmosphere(scene, mats, {
-      deskLampLight: desk.deskLampLight,
-      mushroomLight: decor.mushroomLight,
-      candleLight: decor.candleLight,
-      ledLights: desk.ledLights,
-    });
+    const room = loungeModule.build({ scene, mood: 'golden' });
+    scene.add(room.group);
 
     let meshCount = 0;
     let triangleCount = 0;
     const interactiveNames = new Set();
 
-    scene.traverse((obj) => {
+    room.group.traverse((obj) => {
       const mesh = /** @type {THREE.Mesh} */ (obj);
       if (mesh.isMesh) {
         meshCount += 1;
@@ -99,19 +78,20 @@ describe('Phase 0 Studio Baseline', () => {
       ])
     );
 
-    // Exercise mood transitions & lamp toggle cleanly
-    atmosphere.setMood('sunset');
-    atmosphere.setMood('night');
-    atmosphere.setMood('golden');
-    atmosphere.setLampsEnabled(false);
-    expect(atmosphere.isLampsEnabled()).toBe(false);
-    atmosphere.setLampsEnabled(true);
-    expect(atmosphere.isLampsEnabled()).toBe(true);
-    atmosphere.update(1.25);
+    room.atmosphere.setMood('sunset');
+    room.atmosphere.setMood('night');
+    room.atmosphere.setMood('golden');
+    room.setLampsEnabled(false);
+    expect(room.atmosphere.isLampsEnabled()).toBe(false);
+    room.setLampsEnabled(true);
+    expect(room.atmosphere.isLampsEnabled()).toBe(true);
+    room.update(0.016, 1.25);
+
+    room.dispose();
   });
 
   it('produces deterministic seeded PRNG sequences', async () => {
-    const { seededRng } = await import('../src/room/helpers.js');
+    const { seededRng } = await import('../src/engine/helpers.js');
     const a = seededRng(777);
     const b = seededRng(777);
     expect([a(), a(), a()]).toEqual([b(), b(), b()]);
