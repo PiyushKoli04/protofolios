@@ -106,6 +106,9 @@ export function buildDeskArea(mats) {
   deskWash.position.set(-2.495, deskY + 0.1, deskZCenter);
   ledGroup.add(deskWash);
 
+  const upperGroup = new THREE.Group();
+  group.add(upperGroup);
+
   const shelfW = 2.34;
   const shelfD = 0.32;
   const shelfT = 0.045;
@@ -116,16 +119,16 @@ export function buildDeskArea(mats) {
   [shelfY1, shelfY2].forEach((sy) => {
     const shelf = new THREE.Mesh(new THREE.BoxGeometry(shelfD, shelfT, shelfW), mats.walnut);
     shelf.position.set(-2.5 + shelfD * 0.5, sy, shelfZ);
-    group.add(enableShadows(shelf));
+    upperGroup.add(enableShadows(shelf));
 
     const strip = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.022, shelfW - 0.08), mats.ledStrip);
     strip.position.set(-2.489, sy + 0.015, shelfZ);
-    ledGroup.add(strip);
+    upperGroup.add(strip);
 
     const shelfWash = new THREE.Mesh(new THREE.PlaneGeometry(shelfW + 0.08, 0.52), mats.ledWashMat);
     shelfWash.rotation.y = Math.PI * 0.5;
     shelfWash.position.set(-2.495, sy + 0.02, shelfZ);
-    ledGroup.add(shelfWash);
+    upperGroup.add(shelfWash);
   });
   group.add(ledGroup);
 
@@ -135,7 +138,8 @@ export function buildDeskArea(mats) {
   ledLightShelf1.position.set(-2.36, shelfY1 + 0.12, shelfZ);
   const ledLightShelf2 = new THREE.PointLight(0xffb56b, 0.55, 2.0, 1.8);
   ledLightShelf2.position.set(-2.36, shelfY2 + 0.12, shelfZ);
-  group.add(ledLightDesk, ledLightShelf1, ledLightShelf2);
+  group.add(ledLightDesk);
+  upperGroup.add(ledLightShelf1, ledLightShelf2);
 
   // 4. Floating Shelf Decor
   const topSurf = shelfY2 + shelfT * 0.5;
@@ -155,17 +159,17 @@ export function buildDeskArea(mats) {
     24
   );
   pebbleVase.position.set(-2.33, topSurf, 0.36);
-  group.add(pebbleVase);
+  upperGroup.add(pebbleVase);
 
   const topStack = createBookStack(mats.pageMat, 3, 0.21, 0.16, 11);
   topStack.position.set(-2.33, topSurf, -0.02);
   topStack.rotation.y = 0.2;
-  group.add(topStack);
+  upperGroup.add(topStack);
 
   const topBookRow = createBookRow(mats.pageMat, 8, 0.44, 0.23, 0.16, 22);
   topBookRow.rotation.y = Math.PI * 0.5;
   topBookRow.position.set(-2.34, topSurf, -0.35);
-  group.add(topBookRow);
+  upperGroup.add(topBookRow);
 
   const darkVase = createLatheVessel(
     [
@@ -181,30 +185,30 @@ export function buildDeskArea(mats) {
     24
   );
   darkVase.position.set(-2.32, topSurf, -1.32);
-  group.add(darkVase);
+  upperGroup.add(darkVase);
 
   const pothos = createTrailingPothos(mats.charcoalMat, mats.leafRich, mats.leafLight, mats.soil);
   pothos.position.set(-2.3, botSurf, 0.54);
-  group.add(pothos);
+  upperGroup.add(pothos);
 
   const botBookRow = createBookRow(mats.pageMat, 6, 0.32, 0.21, 0.16, 33);
   botBookRow.rotation.y = Math.PI * 0.5;
   botBookRow.position.set(-2.34, botSurf, 0.26);
-  group.add(botBookRow);
+  upperGroup.add(botBookRow);
 
   const botStack = createBookStack(mats.pageMat, 3, 0.22, 0.15, 45);
   botStack.position.set(-2.33, botSurf, -0.34);
   botStack.rotation.y = -0.15;
-  group.add(botStack);
+  upperGroup.add(botStack);
 
   const shelfSucculent = createSucculentPlant(mats.terracotta, mats.leafLight, mats.soil, 67);
   shelfSucculent.position.set(-2.31, botSurf, -0.82);
-  group.add(shelfSucculent);
+  upperGroup.add(shelfSucculent);
 
   const rightEndBooks = createBookStack(mats.pageMat, 2, 0.22, 0.16, 99);
   rightEndBooks.position.set(-2.32, botSurf, -1.32);
   rightEndBooks.rotation.y = 0.35;
-  group.add(rightEndBooks);
+  upperGroup.add(rightEndBooks);
 
   // 5. Curved Ultrawide Monitor + Arm Stand
   const monitorGroup = new THREE.Group();
@@ -417,6 +421,7 @@ export function buildDeskArea(mats) {
 
   return {
     group,
+    upperGroup,
     deskLampLight,
     ledLights: [ledLightDesk, ledLightShelf1, ledLightShelf2],
     screenLight,

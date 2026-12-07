@@ -1,6 +1,5 @@
 // @ts-check
 import * as THREE from 'three';
-import { createAtmosphere } from '../../engine/atmosphere.js';
 import { disposeObject3D } from '../../engine/helpers.js';
 import { createMaterialPalette } from '../../engine/materials.js';
 import { buildErgonomicChair } from '../_shared/chair.js';
@@ -17,6 +16,8 @@ import { buildShelvesAndDecor } from './shelvesAndDecor.js';
  * @property {[number, number, number]} position
  * @property {number} rotationY
  * @property {{ pos: [number, number, number], target: [number, number, number] }} cameraPose
+ *
+ * @typedef {'full' | 'overview' | 'neighbor'} RoomQualityMode
  */
 
 export const meta = {
@@ -122,22 +123,39 @@ export const slots = {
 export const moods = ['golden', 'sunset', 'night'];
 
 /**
- * Builds the Lounge room template with named slot anchors, atmosphere, and full disposal.
- * @param {{ scene?: THREE.Scene, mood?: string }} [ctx]
+ * Builds the Lounge room template (or palette/doorway variant) with full resource disposal.
+ * @param {{
+ *   roomId?: string,
+ *   palette?: Parameters<typeof createMaterialPalette>[0],
+ *   hasLeftNiche?: boolean,
+ *   hasDoorOnLeft?: boolean,
+ *   hasBrickPillar?: boolean,
+ * }} [ctx]
  */
 export function build(ctx = {}) {
-  const mats = createMaterialPalette();
-  const group = new THREE.Group();
-  group.name = 'room-lounge';
+  const hasLeftNiche = ctx.hasLeftNiche ?? !ctx.hasDoorOnLeft;
+  const hasDoorOnLeft = ctx.hasDoorOnLeft ?? false;
+  const hasBrickPillar = ctx.hasBrickPillar ?? true;
 
-  const shell = buildCutawayShell(mats, { hasLeftNiche: true, hasBrickPillar: true });
+  const mats = createMaterialPalette(ctx.palette);
+  const group = new THREE.Group();
+  group.name = `room-${ctx.roomId || 'lounge'}`;
+
+  const shell = buildCutawayShell(mats, {
+    hasLeftNiche,
+    hasDoorOnLeft,
+    hasBrickPillar,
+  });
   const desk = buildDeskArea(mats);
   const chair = buildErgonomicChair(mats);
-  const decor = buildShelvesAndDecor(mats);
+  const decor = buildShelvesAndDecor(mats, { hasLeftNiche });
 
   group.add(shell.group, desk.group, chair, decor.group);
 
-  // Create semantic Object3D slot anchors inside the room hierarchy
+  // Upper wall slot anchors live inside upperSlotGroup so overview cutaway hides them cleanly
+  const upperSlotGroup = new THREE.Group();
+  group.add(upperSlotGroup);
+
   /** @type {Record<string, THREE.Object3D>} */
   const slotAnchors = {};
   for (const def of Object.values(slots)) {
@@ -147,7 +165,10 @@ export function build(ctx = {}) {
     anchor.rotation.y = def.rotationY;
     anchor.userData.slotId = def.id;
     anchor.userData.slotDef = def;
-    group.add(anchor);
+
+    const isUpperAttachment =
+      def.id === 'wallMain' || def.id === 'wallSide' || def.id === 'shelfA' || def.id === 'shelfB';
+    (isUpperAttachment ? upperSlotGroup : group).add(anchor);
     slotAnchors[def.id] = anchor;
   }
 
@@ -156,20 +177,24 @@ export function build(ctx = {}) {
     mushroomLight: decor.mushroomLight,
     candleLight: decor.candleLight,
     ledLights: desk.ledLights,
+    screenLight: desk.screenLight,
   };
-
-  const targetScene = ctx.scene || new THREE.Scene();
-  if (!ctx.scene) {
-    targetScene.add(group);
-  }
-  const atmosphere = createAtmosphere(targetScene, mats, lightsRegistry);
-  if (ctx.mood) {
-    atmosphere.setMood(ctx.mood);
-  }
 
   let deskLampOn = true;
   let mushroomLampOn = true;
   let candleLit = true;
+  /** @type {RoomQualityMode} */
+  let qualityMode = 'full';
+
+  // Record original castShadow flags so restoring full quality never enables shadows on flat rugs
+  /** @type {WeakMap<THREE.Mesh, boolean>} */
+  const originalCastShadow = new WeakMap();
+  group.traverse((obj) => {
+    const mesh = /** @type {THREE.Mesh} */ (obj);
+    if (mesh.isMesh) {
+      originalCastShadow.set(mesh, mesh.castShadow);
+    }
+  });
 
   const clockInterval =
     typeof setInterval === 'function'
@@ -179,7 +204,89 @@ export function build(ctx = {}) {
       : null;
 
   /**
-   * Toggles a built-in Lounge interactive prop (lamp, candle, or monitor theme).
+   * Switches room render mode:
+   * - 'full': full walls, active point lights, shadow casting enabled.
+   * - 'overview': low cutaway walls (1.46m), shadows off, subtle dimmed lights.
+   * - 'neighbor': low cutaway walls, shadows off, point lights disabled, dimmed emissives.
+   * @param {RoomQualityMode} mode
+   */
+  function setQualityMode(mode) {
+    qualityMode = mode;
+    const isFull = mode === 'full';
+    const isOverview = mode === 'overview';
+    const isNeighbor = mode === 'neighbor';
+
+    shell.setLowCutaway(!isFull);
+    desk.upperGroup.visible = isFull;
+    decor.upperGroup.visible = isFull;
+    upperSlotGroup.visible = isFull;
+
+    group.traverse((obj) => {
+      const mesh = /** @type {THREE.Mesh} */ (obj);
+      if (mesh.isMesh) {
+        mesh.castShadow = isFull ? (originalCastShadow.get(mesh) ?? false) : false;
+        mesh.receiveShadow = isFull || isOverview;
+      }
+    });
+
+    if (isNeighbor) {
+      desk.deskLampLight.intensity = 0;
+      decor.mushroomLight.intensity = 0;
+      if (decor.candleLight) decor.candleLight.intensity = 0;
+      desk.screenLight.intensity = 0;
+      desk.ledLights.forEach((l) => {
+        l.intensity = 0;
+      });
+      mats.deskLampGlow.emissiveIntensity = 0.45;
+      mats.mushroomLampGlow.emissiveIntensity = 0.4;
+      mats.ledStrip.emissiveIntensity = 0.4;
+      mats.ledWashMat.opacity = 0.1;
+    } else if (isOverview) {
+      desk.deskLampLight.intensity = 0.55;
+      decor.mushroomLight.intensity = 0.45;
+      if (decor.candleLight) decor.candleLight.intensity = 0;
+      desk.screenLight.intensity = 0.25;
+      desk.ledLights.forEach((l) => {
+        l.intensity = 0;
+      });
+    }
+  }
+
+  /**
+   * Applies global mood config and lamps toggle when active (or overview).
+   * @param {{ windowSkyColor: number, windowSkyEmissive: number, lampBoost: number }} moodConfig
+   * @param {boolean} lampsOn
+   * @param {boolean} isOverview
+   */
+  function applyLighting(moodConfig, lampsOn, isOverview) {
+    mats.windowSky.emissive.setHex(moodConfig.windowSkyColor);
+    mats.windowSky.emissiveIntensity = moodConfig.windowSkyEmissive;
+
+    if (qualityMode === 'neighbor') return;
+
+    const scale = isOverview ? 0.45 : 1.0;
+    const boost = lampsOn ? moodConfig.lampBoost * scale : 0;
+
+    desk.deskLampLight.intensity = deskLampOn ? 1.35 * boost : 0;
+    decor.mushroomLight.intensity = mushroomLampOn ? 1.15 * boost : 0;
+    if (decor.candleLight) {
+      decor.candleLight.intensity = candleLit && !isOverview ? 1.2 * boost : 0;
+    }
+    desk.screenLight.intensity = isOverview ? 0.25 : 0.5;
+    desk.ledLights.forEach((l, idx) => {
+      const base = idx === 0 ? 0.85 : idx === 1 ? 0.65 : 0.55;
+      l.intensity = isOverview ? 0 : base * boost;
+    });
+
+    mats.deskLampGlow.emissiveIntensity = lampsOn && deskLampOn ? 2.6 : 0.05;
+    mats.mushroomLampGlow.emissiveIntensity = lampsOn && mushroomLampOn ? 1.85 : 0.05;
+    mats.candleGlow.emissiveIntensity = lampsOn && candleLit ? 2.4 : 0.08;
+    mats.ledStrip.emissiveIntensity = lampsOn ? 2.8 : 0.04;
+    mats.ledWashMat.opacity = lampsOn ? (isOverview ? 0.25 : 0.55) : 0.0;
+  }
+
+  /**
+   * Toggles a built-in Lounge interactive prop.
    * @param {string} interactiveId
    * @returns {string | null}
    */
@@ -202,41 +309,29 @@ export function build(ctx = {}) {
     }
     if (interactiveId === 'interactive-candle') {
       candleLit = !candleLit;
-      decor.candleLight.visible = candleLit;
+      if (decor.candleLight) decor.candleLight.visible = candleLit;
       mats.candleGlow.emissiveIntensity = candleLit ? 2.4 : 0.08;
       return `Shelf candle ${candleLit ? 'lit' : 'snuffed'}`;
     }
     return null;
   }
 
-  /**
-   * Master lamp toggle synchronized with individual built-in fixtures.
-   * @param {boolean} enabled
-   */
-  function setLampsEnabled(enabled) {
-    atmosphere.setLampsEnabled(enabled);
-    deskLampOn = enabled;
-    mushroomLampOn = enabled;
-    candleLit = enabled;
-    desk.deskLampLight.visible = enabled;
-    decor.mushroomLight.visible = enabled;
-    decor.candleLight.visible = enabled;
+  function getQualityMode() {
+    return qualityMode;
   }
 
   /**
-   * Advances room animations (candle flicker, dust motes).
    * @param {number} _dt
-   * @param {number} elapsed
+   * @param {number} _elapsed
    */
-  function update(_dt, elapsed) {
-    atmosphere.update(elapsed);
+  function update(_dt, _elapsed) {
+    // Per-room animation hook (handled via atmosphere or future animated props)
   }
 
   function dispose() {
     if (clockInterval !== null) {
       clearInterval(clockInterval);
     }
-    atmosphere.dispose();
     const stats = disposeObject3D(group);
     mats.dispose();
     group.removeFromParent();
@@ -249,10 +344,11 @@ export function build(ctx = {}) {
     slots: slotAnchors,
     slotDefs: slots,
     lights: lightsRegistry,
-    atmosphere,
     monitorController: desk.monitorController,
+    setQualityMode,
+    getQualityMode,
+    applyLighting,
     toggleBuiltIn,
-    setLampsEnabled,
     update,
     dispose,
   };

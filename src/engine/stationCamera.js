@@ -19,22 +19,29 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
  */
 
 /**
- * Normalizes a CameraPose tuple or Vector3 pair into cloned Vector3s.
+ * Normalizes a CameraPose tuple or Vector3 pair into cloned Vector3s, optionally shifted by a world offset.
  * @param {CameraPose} pose
+ * @param {[number, number, number]} [offset]
  * @returns {{ pos: THREE.Vector3, target: THREE.Vector3 }}
  */
-function normalizePose(pose) {
+function normalizePose(pose, offset = [0, 0, 0]) {
   const pos = Array.isArray(pose.pos)
     ? new THREE.Vector3(pose.pos[0], pose.pos[1], pose.pos[2])
     : pose.pos.clone();
   const target = Array.isArray(pose.target)
     ? new THREE.Vector3(pose.target[0], pose.target[1], pose.target[2])
     : pose.target.clone();
+  pos.x += offset[0];
+  pos.y += offset[1];
+  pos.z += offset[2];
+  target.x += offset[0];
+  target.y += offset[1];
+  target.z += offset[2];
   return { pos, target };
 }
 
 /**
- * Smooth cubic ease-in-out curve for 900ms camera moves.
+ * Smooth cubic ease-in-out curve for 900-1000ms camera moves.
  * @param {number} t
  */
 function easeInOutCubic(t) {
@@ -42,13 +49,16 @@ function easeInOutCubic(t) {
 }
 
 /**
- * Unified camera controller serving room, station, and future overview modes.
+ * Unified camera controller serving overview, room, and station modes across desktop & mobile.
  * @param {{
  *   camera: THREE.PerspectiveCamera,
  *   domElement: HTMLElement | null,
  *   presets: Record<string, CameraPose>,
  *   initialPreset?: string,
+ *   initialMode?: CameraMode,
+ *   overviewPose?: CameraPose,
  *   reducedMotion?: boolean,
+ *   mobileViewport?: boolean,
  *   onModeChange?: (mode: CameraMode, stationId: string | null) => void,
  * }} opts
  */
@@ -57,17 +67,35 @@ export function useStationCamera({
   domElement,
   presets,
   initialPreset = 'isometric',
+  initialMode = 'room',
+  overviewPose,
   reducedMotion = false,
+  mobileViewport = false,
   onModeChange,
 }) {
   /** @type {CameraMode} */
-  let mode = 'room';
+  let mode = initialMode;
   /** @type {string | null} */
   let activeStationId = null;
   /** @type {string} */
   let activePresetKey = initialPreset;
+  /** @type {Record<string, CameraPose>} */
+  let activePresets = { ...presets };
+  /** @type {[number, number, number]} */
+  let roomOffset = [0, 0, 0];
+  let isMobile = mobileViewport;
+  let autoDrift = initialMode === 'overview' && !reducedMotion;
 
-  const initial = normalizePose(presets[initialPreset] || Object.values(presets)[0]);
+  const fallbackOverview = overviewPose || {
+    pos: [12.5, 11.2, 12.5],
+    target: [2.6, 0.8, 0.0],
+  };
+
+  const initial =
+    mode === 'overview'
+      ? normalizePose(fallbackOverview)
+      : normalizePose(activePresets[initialPreset] || Object.values(activePresets)[0]);
+
   camera.position.copy(initial.pos);
 
   const controls = domElement ? new OrbitControls(camera, domElement) : null;
@@ -77,7 +105,7 @@ export function useStationCamera({
     controls.target.copy(initial.target);
     controls.enableDamping = true;
     controls.dampingFactor = 0.06;
-    applyRoomClamps();
+    applyClampsForMode(mode);
     controls.update();
   }
 
@@ -86,40 +114,54 @@ export function useStationCamera({
   /** @type {CameraTransition | null} */
   let transition = null;
 
-  function applyRoomClamps() {
+  /** @param {CameraMode} targetMode */
+  function applyClampsForMode(targetMode) {
     if (!controls) return;
+    if (targetMode === 'overview') {
+      controls.minDistance = isMobile ? 7.5 : 5.5;
+      controls.maxDistance = isMobile ? 28 : 34;
+      controls.minPolarAngle = 0.35;
+      controls.maxPolarAngle = Math.PI * 0.44;
+      controls.minAzimuthAngle = -Math.PI * 0.35;
+      controls.maxAzimuthAngle = Math.PI * 0.55;
+      controls.enablePan = false;
+      return;
+    }
+
+    if (targetMode === 'station') {
+      controls.minDistance = 0.8;
+      controls.maxDistance = 6.5;
+      controls.minPolarAngle = 0.25;
+      controls.maxPolarAngle = Math.PI * 0.52;
+      controls.minAzimuthAngle = -Math.PI;
+      controls.maxAzimuthAngle = Math.PI;
+      controls.enablePan = false;
+      return;
+    }
+
     controls.minDistance = 2.8;
-    controls.maxDistance = 22;
+    controls.maxDistance = isMobile ? 19 : 22;
     controls.minPolarAngle = 0.25;
     controls.maxPolarAngle = Math.PI * 0.485;
     controls.minAzimuthAngle = -0.55;
     controls.maxAzimuthAngle = Math.PI * 0.49;
-    controls.enablePan = true;
-  }
-
-  function applyStationClamps() {
-    if (!controls) return;
-    controls.minDistance = 0.8;
-    controls.maxDistance = 6.5;
-    controls.minPolarAngle = 0.25;
-    controls.maxPolarAngle = Math.PI * 0.52;
-    controls.minAzimuthAngle = -Math.PI;
-    controls.maxAzimuthAngle = Math.PI;
-    controls.enablePan = false;
+    controls.enablePan = !isMobile;
   }
 
   const onControlsStart = () => {
     transition = null;
+    autoDrift = false;
   };
   controls?.addEventListener('start', onControlsStart);
 
   /**
-   * Starts a 900ms camera transition (or instant cut under reducedMotion).
+   * Starts a 900-950ms camera transition (or instant cut under reducedMotion).
    * @param {CameraPose} pose
    * @param {number} [durationSec]
+   * @param {[number, number, number]} [offset]
    */
-  function glideTo(pose, durationSec = 0.9) {
-    const next = normalizePose(pose);
+  function glideTo(pose, durationSec = 0.9, offset = [0, 0, 0]) {
+    const next = normalizePose(pose, offset);
     const currentTarget = controls ? controls.target : fallbackTarget;
 
     if (reducedMotion || durationSec <= 0) {
@@ -141,19 +183,53 @@ export function useStationCamera({
   }
 
   /**
-   * Moves to a named room preset while returning to room mode.
-   * @param {string} presetKey
+   * Updates active room presets and world offset when switching rooms.
+   * @param {Record<string, CameraPose>} nextPresets
+   * @param {[number, number, number]} [nextOffset]
    */
-  function flyToPreset(presetKey) {
-    const preset = presets[presetKey];
+  function setRoomContext(nextPresets, nextOffset = [0, 0, 0]) {
+    activePresets = { ...nextPresets };
+    roomOffset = [...nextOffset];
+  }
+
+  /**
+   * Updates mobile viewport flag (disables free pan on mobile).
+   * @param {boolean} mobile
+   */
+  function setMobileViewport(mobile) {
+    isMobile = mobile;
+    applyClampsForMode(mode);
+  }
+
+  /**
+   * Transitions to House Overview mode with optional pose override.
+   * @param {CameraPose} [poseOverride]
+   */
+  function enterOverview(poseOverride) {
+    mode = 'overview';
+    activeStationId = null;
+    savedRoomPose = null;
+    autoDrift = !reducedMotion;
+    applyClampsForMode('overview');
+    glideTo(poseOverride || fallbackOverview, 0.95);
+    onModeChange?.(mode, null);
+  }
+
+  /**
+   * Moves into a room preset (default 'isometric') using current roomOffset.
+   * @param {string} [presetKey]
+   */
+  function flyToPreset(presetKey = activePresetKey) {
+    const preset = activePresets[presetKey] || Object.values(activePresets)[0];
     if (!preset) return false;
     activePresetKey = presetKey;
     mode = 'room';
     activeStationId = null;
     savedRoomPose = null;
-    applyRoomClamps();
-    glideTo(preset, 0.9);
-    onModeChange?.(mode, activeStationId);
+    autoDrift = false;
+    applyClampsForMode('room');
+    glideTo(preset, 0.95, roomOffset);
+    onModeChange?.(mode, null);
     return true;
   }
 
@@ -161,8 +237,9 @@ export function useStationCamera({
    * Saves the current room pose and glides to focus on a specific station or placed item.
    * @param {CameraPose} stationPose
    * @param {string} stationId
+   * @param {[number, number, number]} [customOffset]
    */
-  function enterStation(stationPose, stationId) {
+  function enterStation(stationPose, stationId, customOffset = roomOffset) {
     const currentTarget = controls ? controls.target : fallbackTarget;
     if (mode === 'room') {
       savedRoomPose = {
@@ -173,8 +250,9 @@ export function useStationCamera({
     }
     mode = 'station';
     activeStationId = stationId;
-    applyStationClamps();
-    glideTo(stationPose, 0.9);
+    autoDrift = false;
+    applyClampsForMode('station');
+    glideTo(stationPose, 0.9, customOffset);
     onModeChange?.(mode, activeStationId);
   }
 
@@ -184,18 +262,23 @@ export function useStationCamera({
    */
   function exitStation() {
     if (mode !== 'station') return false;
-    const restorePose = savedRoomPose || presets[activePresetKey] || initial;
+    const restorePose = savedRoomPose || activePresets[activePresetKey] || initial;
+    const useOffset = savedRoomPose ? [0, 0, 0] : roomOffset;
     mode = 'room';
     activeStationId = null;
     savedRoomPose = null;
-    applyRoomClamps();
-    glideTo(restorePose, 0.9);
-    onModeChange?.(mode, activeStationId);
+    applyClampsForMode('room');
+    glideTo(restorePose, 0.9, /** @type {[number, number, number]} */ (useOffset));
+    onModeChange?.(mode, null);
     return true;
   }
 
+  function stopAutoDrift() {
+    autoDrift = false;
+  }
+
   /**
-   * Advances active transition and OrbitControls damping.
+   * Advances active transition, overview auto-drift, and OrbitControls damping.
    * @param {number} dt
    */
   function update(dt) {
@@ -209,7 +292,19 @@ export function useStationCamera({
       if (raw >= 1) {
         transition = null;
       }
+    } else if (mode === 'overview' && autoDrift) {
+      const target = controls ? controls.target : fallbackTarget;
+      const offset = camera.position.clone().sub(target);
+      const angle = dt * 0.045;
+      const cos = Math.cos(angle);
+      const sin = Math.sin(angle);
+      const nx = offset.x * cos - offset.z * sin;
+      const nz = offset.x * sin + offset.z * cos;
+      offset.x = nx;
+      offset.z = nz;
+      camera.position.copy(target).add(offset);
     }
+
     controls?.update();
   }
 
@@ -225,6 +320,10 @@ export function useStationCamera({
     return activePresetKey;
   }
 
+  function isAutoDrifting() {
+    return autoDrift;
+  }
+
   function dispose() {
     controls?.removeEventListener('start', onControlsStart);
     controls?.dispose();
@@ -232,13 +331,18 @@ export function useStationCamera({
 
   return {
     controls,
+    setRoomContext,
+    setMobileViewport,
+    enterOverview,
     flyToPreset,
     enterStation,
     exitStation,
+    stopAutoDrift,
     update,
     getMode,
     getActiveStationId,
     getActivePresetKey,
+    isAutoDrifting,
     dispose,
   };
 }

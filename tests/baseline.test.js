@@ -39,9 +39,15 @@ describe('Lounge Template Baseline', () => {
 
   it('builds complete Lounge scene without NaN geometry or missing interactive props', async () => {
     const loungeModule = await import('../src/rooms/lounge/index.js');
+    const { createHouseAtmosphere } = await import('../src/engine/atmosphere.js');
+
     const scene = new THREE.Scene();
-    const room = loungeModule.build({ scene, mood: 'golden' });
+    const atmosphere = createHouseAtmosphere(scene);
+    const room = loungeModule.build({ roomId: 'lounge' });
     scene.add(room.group);
+
+    room.setQualityMode('full');
+    atmosphere.focusRoom(room, [0, 0, 0]);
 
     let meshCount = 0;
     let triangleCount = 0;
@@ -78,16 +84,17 @@ describe('Lounge Template Baseline', () => {
       ])
     );
 
-    room.atmosphere.setMood('sunset');
-    room.atmosphere.setMood('night');
-    room.atmosphere.setMood('golden');
-    room.setLampsEnabled(false);
-    expect(room.atmosphere.isLampsEnabled()).toBe(false);
-    room.setLampsEnabled(true);
-    expect(room.atmosphere.isLampsEnabled()).toBe(true);
-    room.update(0.016, 1.25);
+    atmosphere.setMood('sunset');
+    atmosphere.setMood('night');
+    atmosphere.setMood('golden');
+    atmosphere.setLampsEnabled(false);
+    expect(atmosphere.isLampsEnabled()).toBe(false);
+    atmosphere.setLampsEnabled(true);
+    expect(atmosphere.isLampsEnabled()).toBe(true);
+    atmosphere.update(1.25);
 
     room.dispose();
+    atmosphere.dispose();
   });
 
   it('produces deterministic seeded PRNG sequences', async () => {

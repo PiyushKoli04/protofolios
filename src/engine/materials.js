@@ -12,9 +12,20 @@ import {
 import { disposeMaterial } from './helpers.js';
 
 /**
- * Creates a shared PBR material palette with explicit resource disposal.
+ * Creates a shared PBR material palette with explicit resource disposal and optional color overrides.
+ * @param {{
+ *   wallColor?: number,
+ *   trimColor?: number,
+ *   slabColor?: number,
+ *   rugTint?: number,
+ *   floorTint?: number,
+ *   woodTint?: number,
+ *   accentLed?: number,
+ *   ceramicA?: number,
+ *   ceramicB?: number,
+ * }} [overrides]
  */
-export function createMaterialPalette() {
+export function createMaterialPalette(overrides = {}) {
   const floorTex = createWoodFloorTextures();
   const brickTex = createBrickTextures();
   const rugTex = createRugTextures();
@@ -24,19 +35,19 @@ export function createMaterialPalette() {
   const meshTex = createMeshFabricTexture();
 
   const plasterWall = new THREE.MeshStandardMaterial({
-    color: 0xf4eadb,
+    color: overrides.wallColor ?? 0xf4eadb,
     roughness: 0.88,
     metalness: 0.02,
   });
 
   const plasterTrim = new THREE.MeshStandardMaterial({
-    color: 0xf9f1e4,
+    color: overrides.trimColor ?? 0xf9f1e4,
     roughness: 0.72,
     metalness: 0.02,
   });
 
   const dioramaSlab = new THREE.MeshStandardMaterial({
-    color: 0xe6dccb,
+    color: overrides.slabColor ?? 0xe6dccb,
     roughness: 0.75,
     metalness: 0.05,
   });
@@ -46,6 +57,7 @@ export function createMaterialPalette() {
     bumpMap: floorTex.bumpMap,
     bumpScale: 0.015,
     roughnessMap: floorTex.roughnessMap,
+    color: overrides.floorTint ?? 0xffffff,
     roughness: 0.56,
     metalness: 0.04,
   });
@@ -60,12 +72,14 @@ export function createMaterialPalette() {
 
   const walnut = new THREE.MeshStandardMaterial({
     map: walnutTex,
+    color: overrides.woodTint ?? 0xffffff,
     roughness: 0.58,
     metalness: 0.04,
   });
 
   const darkWalnut = new THREE.MeshStandardMaterial({
     map: darkWoodTex,
+    color: overrides.woodTint ?? 0xffffff,
     roughness: 0.62,
     metalness: 0.04,
   });
@@ -74,6 +88,7 @@ export function createMaterialPalette() {
     map: flutedTex.map,
     bumpMap: flutedTex.bumpMap,
     bumpScale: 0.028,
+    color: overrides.woodTint ?? 0xffffff,
     roughness: 0.64,
     metalness: 0.04,
   });
@@ -82,6 +97,7 @@ export function createMaterialPalette() {
     map: rugTex.map,
     bumpMap: rugTex.bumpMap,
     bumpScale: 0.016,
+    color: overrides.rugTint ?? 0xffffff,
     roughness: 0.96,
     metalness: 0.0,
   });
@@ -145,13 +161,14 @@ export function createMaterialPalette() {
 
   const ledStrip = new THREE.MeshStandardMaterial({
     color: 0xffe4b8,
-    emissive: 0xffb35c,
+    emissive: overrides.accentLed ?? 0xffb35c,
     emissiveIntensity: 2.8,
     roughness: 0.4,
   });
 
   const ledWashMat = new THREE.MeshBasicMaterial({
     map: createLinearWashTexture(),
+    color: overrides.accentLed ?? 0xffffff,
     transparent: true,
     opacity: 0.55,
     depthWrite: false,
@@ -192,13 +209,13 @@ export function createMaterialPalette() {
   });
 
   const sageCeramic = new THREE.MeshStandardMaterial({
-    color: 0x8e9a78,
+    color: overrides.ceramicA ?? 0x8e9a78,
     roughness: 0.46,
     metalness: 0.04,
   });
 
   const peachCeramic = new THREE.MeshStandardMaterial({
-    color: 0xd89f82,
+    color: overrides.ceramicB ?? 0xd89f82,
     roughness: 0.42,
     metalness: 0.05,
   });

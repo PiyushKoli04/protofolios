@@ -4,24 +4,24 @@ import { createRadialGlowTexture, createStudioBackdropTexture } from './textures
 import { disposeObject3D, seededRng } from './helpers.js';
 
 /**
- * Builds directional sunlight, bounce lights, sunbeams, dust motes, studio ground glow, and mood controls.
+ * Global House & Active-Room Atmosphere Rig.
+ * Maintains ONE shadow-casting directional sun, hemisphere & rim fill lights,
+ * volumetric sunbeam & dust motes positioned on the active room, and studio backdrop.
  * @param {THREE.Scene} scene
- * @param {ReturnType<import('./materials.js').createMaterialPalette>} mats
- * @param {{ deskLampLight: THREE.PointLight, mushroomLight: THREE.PointLight, candleLight: THREE.PointLight, ledLights: THREE.PointLight[] }} lightsRegistry
  */
-export function createAtmosphere(scene, mats, lightsRegistry) {
+export function createHouseAtmosphere(scene) {
   const group = new THREE.Group();
   const studioBackdrop = createStudioBackdropTexture();
   scene.background = studioBackdrop.texture;
 
-  // 1. Primary Window Sunlight (casts real 3x3 window muntin grid squarely onto the rug)
-  const sunLight = new THREE.DirectionalLight(0xffd79e, 3.15);
+  // 1. Primary Window Sunlight (follows active room or widens across house overview)
+  const sunLight = new THREE.DirectionalLight(0xffd79e, 3.1);
   sunLight.position.set(0.75, 6.6, -7.5);
   sunLight.target.position.set(0.0, 1.2, 0.0);
   sunLight.castShadow = true;
   sunLight.shadow.mapSize.set(2048, 2048);
   sunLight.shadow.camera.near = 1.5;
-  sunLight.shadow.camera.far = 18;
+  sunLight.shadow.camera.far = 26;
   sunLight.shadow.camera.left = -4.8;
   sunLight.shadow.camera.right = 4.8;
   sunLight.shadow.camera.top = 4.8;
@@ -39,12 +39,13 @@ export function createAtmosphere(scene, mats, lightsRegistry) {
   fillLight.position.set(-5.0, 4.5, 5.5);
   group.add(fillLight);
 
-  // 4. Window Portal Bounce Light inside room
+  // 4. Active-Room Window Portal Bounce Light
   const windowBounce = new THREE.PointLight(0xffcf8b, 1.85, 6.2, 1.5);
   windowBounce.position.set(0.48, 2.24, -1.95);
   group.add(windowBounce);
 
-  // 5. Subtle Translucent Volumetric Sunbeam Shafts entering the window
+  // 5. Subtle Translucent Volumetric Sunbeam Shafts (local to active room)
+  const activeEffectGroup = new THREE.Group();
   const beamMat = new THREE.MeshBasicMaterial({
     color: 0xffdf9e,
     transparent: true,
@@ -54,14 +55,12 @@ export function createAtmosphere(scene, mats, lightsRegistry) {
     side: THREE.DoubleSide,
   });
 
-  const beamGroup = new THREE.Group();
   const beamDir = new THREE.Vector3(0.5 - 1.0, 2.2 - 5.8, -2.5 - -7.5).normalize();
   const beamGeo = new THREE.CylinderGeometry(0.95, 1.55, 4.2, 16, 1, true);
   const beam = new THREE.Mesh(beamGeo, beamMat);
   beam.position.set(0.48, 2.24, -2.5).addScaledVector(beamDir, 2.0);
   beam.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), beamDir);
-  beamGroup.add(beam);
-  group.add(beamGroup);
+  activeEffectGroup.add(beam);
 
   // 6. Floating Warm Dust Motes drifting gently in the sunbeams
   const moteCount = 85;
@@ -89,11 +88,11 @@ export function createAtmosphere(scene, mats, lightsRegistry) {
     blending: THREE.AdditiveBlending,
   });
   const dustMotes = new THREE.Points(moteGeo, moteMat);
-  group.add(dustMotes);
+  activeEffectGroup.add(dustMotes);
 
   // 7. Studio Ground Shadow Catcher + Subtle Warm Reflection under Diorama
   const studioGround = new THREE.Mesh(
-    new THREE.PlaneGeometry(34, 34),
+    new THREE.PlaneGeometry(54, 54),
     new THREE.ShadowMaterial({ opacity: 0.22 })
   );
   studioGround.rotation.x = -Math.PI * 0.5;
@@ -113,7 +112,7 @@ export function createAtmosphere(scene, mats, lightsRegistry) {
   );
   reflectionGlow.rotation.x = -Math.PI * 0.5;
   reflectionGlow.position.set(-0.2, -0.168, 0.2);
-  group.add(reflectionGlow);
+  activeEffectGroup.add(reflectionGlow);
 
   const streakMat = new THREE.MeshBasicMaterial({
     map: glowTex,
@@ -131,8 +130,9 @@ export function createAtmosphere(scene, mats, lightsRegistry) {
   streak2.rotation.x = -Math.PI * 0.5;
   streak2.rotation.z = -0.25;
   streak2.position.set(-1.55, -0.162, 3.85);
-  group.add(streak1, streak2);
+  activeEffectGroup.add(streak1, streak2);
 
+  group.add(activeEffectGroup);
   scene.add(group);
 
   const MOODS = {
@@ -195,23 +195,24 @@ export function createAtmosphere(scene, mats, lightsRegistry) {
   /** @type {'golden' | 'sunset' | 'night'} */
   let currentMood = 'golden';
   let lampsOn = true;
+  let isOverview = false;
+  /** @type {ReturnType<import('../rooms/lounge/index.js').build> | null} */
+  let activeRoom = null;
 
-  function applyLightingState() {
+  function applyMoodToScene() {
     const m = MOODS[currentMood];
     sunLight.color.setHex(m.sunColor);
-    sunLight.intensity = m.sunIntensity;
+    sunLight.intensity = isOverview ? Math.max(m.sunIntensity * 0.95, 1.35) : m.sunIntensity;
     hemiLight.color.setHex(m.hemiSky);
     hemiLight.groundColor.setHex(m.hemiGround);
-    hemiLight.intensity = m.hemiIntensity;
+    hemiLight.intensity = isOverview ? Math.max(m.hemiIntensity, 0.62) : m.hemiIntensity;
     fillLight.intensity = m.fillIntensity;
 
-    mats.windowSky.emissive.setHex(m.windowSkyColor);
-    mats.windowSky.emissiveIntensity = m.windowSkyEmissive;
     windowBounce.color.setHex(m.windowBounceColor);
-    windowBounce.intensity = m.windowBounceIntensity;
+    windowBounce.intensity = isOverview ? 0 : m.windowBounceIntensity;
 
-    beamMat.opacity = m.beamOpacity;
-    moteMat.opacity = m.moteOpacity;
+    beamMat.opacity = isOverview ? 0 : m.beamOpacity;
+    moteMat.opacity = isOverview ? 0 : m.moteOpacity;
 
     const appEl = document.getElementById('app');
     if (appEl) {
@@ -219,63 +220,96 @@ export function createAtmosphere(scene, mats, lightsRegistry) {
     }
     studioBackdrop.updateColors(m.bgTop, m.bgMid, m.bgBot);
 
-    const boost = lampsOn ? m.lampBoost : 0;
-    lightsRegistry.deskLampLight.intensity = 1.35 * boost;
-    lightsRegistry.mushroomLight.intensity = 1.15 * boost;
-    lightsRegistry.candleLight.intensity = 1.2 * boost;
-    lightsRegistry.ledLights.forEach((l, idx) => {
-      const base = idx === 0 ? 0.85 : idx === 1 ? 0.65 : 0.55;
-      l.intensity = base * boost;
-    });
-
-    mats.deskLampGlow.emissiveIntensity = lampsOn ? 2.6 : 0.05;
-    mats.mushroomLampGlow.emissiveIntensity = lampsOn ? 1.85 : 0.05;
-    mats.candleGlow.emissiveIntensity = lampsOn ? 2.4 : 0.08;
-    mats.ledStrip.emissiveIntensity = lampsOn ? 2.8 : 0.04;
-    mats.ledWashMat.opacity = lampsOn ? (currentMood === 'night' ? 0.8 : 0.55) : 0.0;
+    if (activeRoom) {
+      activeRoom.applyLighting(m, lampsOn, isOverview);
+    }
   }
 
   /**
-   * Switches active lighting mood.
-   * @param {string} moodName
+   * Focuses lighting & shadow frustum onto a single active room.
+   * @param {ReturnType<import('../rooms/lounge/index.js').build>} room
+   * @param {[number, number, number]} worldPos
    */
+  function focusRoom(room, worldPos) {
+    isOverview = false;
+    activeRoom = room;
+    activeEffectGroup.visible = true;
+    activeEffectGroup.position.set(worldPos[0], worldPos[1], worldPos[2]);
+
+    sunLight.position.set(worldPos[0] + 0.75, 6.6, worldPos[2] - 7.5);
+    sunLight.target.position.set(worldPos[0], 1.2, worldPos[2]);
+    sunLight.shadow.camera.left = -4.8;
+    sunLight.shadow.camera.right = 4.8;
+    sunLight.shadow.camera.top = 4.8;
+    sunLight.shadow.camera.bottom = -4.8;
+    sunLight.shadow.camera.updateProjectionMatrix();
+
+    windowBounce.position.set(worldPos[0] + 0.48, 2.24, worldPos[2] - 1.95);
+    studioGround.position.set(worldPos[0], -0.165, worldPos[2]);
+
+    applyMoodToScene();
+  }
+
+  /**
+   * Focuses lighting & shadow frustum across the entire house overview.
+   * @param {[number, number, number]} center
+   * @param {number} [halfExtent]
+   */
+  function focusOverview(center, halfExtent = 8.5) {
+    isOverview = true;
+    activeRoom = null;
+    activeEffectGroup.visible = false;
+
+    sunLight.position.set(center[0] + 2.5, 9.5, center[2] - 9.5);
+    sunLight.target.position.set(center[0], 0.8, center[2]);
+    sunLight.shadow.camera.left = -halfExtent;
+    sunLight.shadow.camera.right = halfExtent;
+    sunLight.shadow.camera.top = halfExtent;
+    sunLight.shadow.camera.bottom = -halfExtent;
+    sunLight.shadow.camera.updateProjectionMatrix();
+
+    studioGround.position.set(center[0], -0.165, center[2]);
+    applyMoodToScene();
+  }
+
+  /** @param {string} moodName */
   function setMood(moodName) {
     if (moodName === 'golden' || moodName === 'sunset' || moodName === 'night') {
       currentMood = moodName;
-      applyLightingState();
+      applyMoodToScene();
     }
   }
 
-  /**
-   * Enables or disables all warm room lamps and LED strips.
-   * @param {boolean} enabled
-   */
+  /** @param {boolean} enabled */
   function setLampsEnabled(enabled) {
     lampsOn = enabled;
-    applyLightingState();
+    applyMoodToScene();
   }
 
-  /**
-   * Updates animated candle flicker and floating dust motes.
-   * @param {number} elapsed
-   */
+  /** @param {number} elapsed */
   function update(elapsed) {
-    if (lampsOn) {
+    if (activeRoom && lampsOn && !isOverview && activeRoom.lights.candleLight) {
       const boost = MOODS[currentMood].lampBoost;
       const flicker = 1.0 + Math.sin(elapsed * 5.2) * 0.06 + Math.sin(elapsed * 11.7) * 0.04;
-      lightsRegistry.candleLight.intensity = 1.2 * boost * flicker;
+      activeRoom.lights.candleLight.intensity = 1.2 * boost * flicker;
     }
 
-    const posAttr = moteGeo.attributes.position;
-    for (let i = 0; i < moteCount; i++) {
-      const phase = moteSeeds[i * 3];
-      const speed = moteSeeds[i * 3 + 1];
-      const amp = moteSeeds[i * 3 + 2];
-      const y = posAttr.getY(i) + Math.sin(elapsed * speed + phase) * amp * 0.03;
-      const x = posAttr.getX(i) + Math.cos(elapsed * speed * 0.8 + phase) * amp * 0.025;
-      posAttr.setXY(i, x, y);
+    if (!isOverview) {
+      const posAttr = moteGeo.attributes.position;
+      for (let i = 0; i < moteCount; i++) {
+        const phase = moteSeeds[i * 3];
+        const speed = moteSeeds[i * 3 + 1];
+        const amp = moteSeeds[i * 3 + 2];
+        const y = posAttr.getY(i) + Math.sin(elapsed * speed + phase) * amp * 0.03;
+        const x = posAttr.getX(i) + Math.cos(elapsed * speed * 0.8 + phase) * amp * 0.025;
+        posAttr.setXY(i, x, y);
+      }
+      posAttr.needsUpdate = true;
     }
-    posAttr.needsUpdate = true;
+  }
+
+  function getCurrentMoodConfig() {
+    return MOODS[currentMood];
   }
 
   function dispose() {
@@ -286,13 +320,17 @@ export function createAtmosphere(scene, mats, lightsRegistry) {
     scene.remove(group);
   }
 
-  applyLightingState();
+  applyMoodToScene();
 
   return {
     group,
+    focusRoom,
+    focusOverview,
     setMood,
     setLampsEnabled,
     isLampsEnabled: () => lampsOn,
+    getMood: () => currentMood,
+    getCurrentMoodConfig,
     update,
     dispose,
   };

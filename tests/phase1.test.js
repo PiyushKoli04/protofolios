@@ -75,7 +75,7 @@ describe('Phase 1 Template, Slots, Camera & Disposal', () => {
     const { resolveInteractiveHit } = await import('../src/engine/picking.js');
 
     const scene = new THREE.Scene();
-    const room = loungeModule.build({ scene, mood: 'golden' });
+    const room = loungeModule.build({ roomId: 'lounge' });
     scene.add(room.group);
 
     const slotSystem = createSlotSystem();
@@ -114,20 +114,19 @@ describe('Phase 1 Template, Slots, Camera & Disposal', () => {
     expect(goodPlace.ok).toBe(true);
     expect(room.slots.wallMain.children.length).toBe(1);
 
-    // Clicking any child mesh of the mounted frame resolves to frame-1 / wallMain
     const leafChild = goodPlace.mesh.children[0];
     const hit = resolveInteractiveHit(leafChild);
     expect(hit).not.toBeNull();
     expect(hit?.itemId).toBe('frame-1');
     expect(hit?.slotId).toBe('wallMain');
 
-    // Camera enters station mode on Frame click and returns cleanly on exitStation()
     const camera = new THREE.PerspectiveCamera(27, 1.6, 0.1, 80);
     const stationCamera = useStationCamera({
       camera,
       domElement: null,
       presets: loungeModule.meta.cameraPresets,
       initialPreset: 'isometric',
+      initialMode: 'room',
       reducedMotion: false,
     });
 
@@ -138,13 +137,11 @@ describe('Phase 1 Template, Slots, Camera & Disposal', () => {
     expect(stationCamera.getMode()).toBe('station');
     expect(stationCamera.getActiveStationId()).toBe('frame-1');
 
-    // Advance 1s to complete the 900ms glide
     stationCamera.update(1.0);
     expect(camera.position.x).toBeCloseTo(room.slotDefs.wallMain.cameraPose.pos[0], 3);
     expect(camera.position.y).toBeCloseTo(room.slotDefs.wallMain.cameraPose.pos[1], 3);
     expect(camera.position.z).toBeCloseTo(room.slotDefs.wallMain.cameraPose.pos[2], 3);
 
-    // Back returns to saved room pose
     expect(stationCamera.exitStation()).toBe(true);
     expect(stationCamera.getMode()).toBe('room');
     stationCamera.update(1.0);
@@ -157,6 +154,7 @@ describe('Phase 1 Template, Slots, Camera & Disposal', () => {
 
   it('disposes all geometries, materials, and textures with zero growth across room cycles', async () => {
     const loungeModule = await import('../src/rooms/lounge/index.js');
+    const { createHouseAtmosphere } = await import('../src/engine/atmosphere.js');
     const { createSlotSystem } = await import('../src/showcase/slotSystem.js');
 
     /** @type {Set<THREE.BufferGeometry>} */
@@ -189,8 +187,10 @@ describe('Phase 1 Template, Slots, Camera & Disposal', () => {
 
     for (let c = 0; c < 3; c++) {
       const scene = new THREE.Scene();
-      const room = loungeModule.build({ scene, mood: 'golden' });
+      const atmosphere = createHouseAtmosphere(scene);
+      const room = loungeModule.build({ roomId: 'lounge' });
       scene.add(room.group);
+      atmosphere.focusRoom(room, [0, 0, 0]);
 
       const slotSystem = createSlotSystem();
       slotSystem.placeItem({
@@ -224,6 +224,7 @@ describe('Phase 1 Template, Slots, Camera & Disposal', () => {
 
       slotSystem.disposeAll();
       const disposed = room.dispose();
+      atmosphere.dispose();
       cycleStats.push(disposed);
 
       expect(activeGeos.size).toBe(0);

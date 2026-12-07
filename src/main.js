@@ -1,15 +1,25 @@
 // @ts-check
 import * as THREE from 'three';
+import { createRouter } from './core/router.js';
 import { createStore } from './core/store.js';
+import { createHouseAtmosphere } from './engine/atmosphere.js';
 import { createPicker } from './engine/picking.js';
 import { createEngineRenderer } from './engine/renderer.js';
 import { useStationCamera } from './engine/stationCamera.js';
+import {
+  computeHouseOverviewPose,
+  createDefaultHouseLayout,
+  getRoomWorldPosition,
+  getSteppedRoomId,
+} from './house/houseLayout.js';
+import { createRoomManager } from './house/roomManager.js';
 import loungeTemplate from './rooms/lounge/index.js';
-import { createSlotSystem } from './showcase/slotSystem.js';
 import { createItemInspector } from './ui/itemInspector.js';
 import { createLoadingOverlay } from './ui/loadingOverlay.js';
+import { createMiniMap } from './ui/miniMap.js';
 import { createMoodPicker } from './ui/moodPicker.js';
 import { createPresetBar } from './ui/presetBar.js';
+import { createRoomSwitcher } from './ui/roomSwitcher.js';
 import { createToast } from './ui/toast.js';
 
 /** @type {any} */ (window).__LOBBY_BOOTED__ = true;
@@ -18,22 +28,56 @@ const loadingOverlay = createLoadingOverlay();
 const appRoot = /** @type {HTMLElement} */ (document.getElementById('app'));
 const canvas = /** @type {HTMLCanvasElement} */ (document.getElementById('scene-canvas'));
 
-/** @type {import('./core/store.js').ShowcaseItem} */
-const SAMPLE_FRAME_ITEM = {
-  id: 'sample-horizon-frame',
-  type: 'Frame',
-  title: 'Golden Horizon Study',
-  description:
-    'Sample framed artwork mounted in the Lounge gallery slot. Click Back or press Escape to return to the room view.',
-  tags: ['Sample', 'Illustration', 'Warm Light'],
-  media: { kind: 'none' },
-  meta: { accent: '#e48d57' },
-  sample: true,
-  status: 'ready',
+/** @type {Record<string, import('./core/store.js').ShowcaseItem>} */
+const SAMPLE_ITEMS = {
+  'sample-horizon-frame': {
+    id: 'sample-horizon-frame',
+    type: 'Frame',
+    title: 'Golden Horizon Study',
+    description:
+      'Sample framed artwork mounted in the Lounge gallery slot. Click Back or press Escape to return to the room view.',
+    tags: ['Sample', 'Illustration', 'Warm Light'],
+    media: { kind: 'none' },
+    meta: { accent: '#e48d57' },
+    sample: true,
+    status: 'ready',
+  },
+  'sample-moonlight-frame': {
+    id: 'sample-moonlight-frame',
+    type: 'Frame',
+    title: 'Teal Twilight Study',
+    description:
+      'Sample artwork displayed inside the Cool Studio neighbor room. Travel through the doorway to return to the Lounge.',
+    tags: ['Sample', 'Study', 'Cool Palette'],
+    media: { kind: 'none' },
+    meta: { accent: '#5697a8' },
+    sample: true,
+    status: 'ready',
+  },
 };
 
-try {
-  loadingOverlay.setProgress(25, 'Initializing WebGL studio...');
+/** @type {import('./core/store.js').Placement[]} */
+const SAMPLE_PLACEMENTS = [
+  {
+    itemId: 'sample-horizon-frame',
+    roomId: 'lounge',
+    slotId: 'wallMain',
+    scale: 'M',
+  },
+  {
+    itemId: 'sample-moonlight-frame',
+    roomId: 'cool-studio',
+    slotId: 'wallMain',
+    scale: 'M',
+  },
+];
+
+async function boot() {
+  loadingOverlay.setProgress(22, 'Initializing WebGL house...');
+
+  const houseRooms = createDefaultHouseLayout();
+  const isMobileViewport = () => window.innerWidth <= 640;
+  const overviewInfo = computeHouseOverviewPose(houseRooms, isMobileViewport());
 
   const store = createStore({
     activeRoomId: 'lounge',
@@ -41,33 +85,14 @@ try {
     lampsOn: true,
     activeCameraPreset: 'isometric',
     activeStationId: null,
-    items: {
-      [SAMPLE_FRAME_ITEM.id]: SAMPLE_FRAME_ITEM,
-    },
-    placements: [
-      {
-        itemId: SAMPLE_FRAME_ITEM.id,
-        roomId: 'lounge',
-        slotId: 'wallMain',
-        scale: 'M',
-      },
-    ],
+    items: SAMPLE_ITEMS,
+    placements: SAMPLE_PLACEMENTS,
   });
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(27, window.innerWidth / window.innerHeight, 0.1, 80);
-  const aspectBoost = window.innerWidth < window.innerHeight ? 1.38 : 1.0;
-
-  /** @type {Record<string, import('./engine/stationCamera.js').CameraPose>} */
-  const scaledPresets = {
-    ...loungeTemplate.meta.cameraPresets,
-    isometric: {
-      pos: [7.8 * aspectBoost, 6.35 * aspectBoost, 7.8 * aspectBoost],
-      target: loungeTemplate.meta.cameraPresets.isometric.target,
-    },
-  };
-
+  const camera = new THREE.PerspectiveCamera(27, window.innerWidth / window.innerHeight, 0.1, 100);
   const engine = createEngineRenderer({ canvas, scene, camera });
+  const atmosphere = createHouseAtmosphere(scene);
 
   const reducedMotion =
     typeof window.matchMedia === 'function' &&
@@ -76,19 +101,37 @@ try {
   const toast = createToast();
   toast.mount(appRoot);
 
+  const roomManager = createRoomManager({
+    scene,
+    atmosphere,
+    rooms: houseRooms,
+  });
+  roomManager.setShowcaseData(store.getState().items, store.getState().placements);
+
   /** @type {ReturnType<typeof createPresetBar>} */
   let presetBar;
   /** @type {ReturnType<typeof createItemInspector>} */
   let inspector;
+  /** @type {ReturnType<typeof createRoomSwitcher>} */
+  let roomSwitcher;
+  /** @type {ReturnType<typeof createMiniMap>} */
+  let miniMap;
+  /** @type {ReturnType<typeof createMoodPicker>} */
+  let moodPicker;
+  /** @type {ReturnType<typeof createRouter>} */
+  let router;
 
   const stationCamera = useStationCamera({
     camera,
     domElement: engine.renderer.domElement,
-    presets: scaledPresets,
+    presets: loungeTemplate.meta.cameraPresets,
     initialPreset: 'isometric',
+    initialMode: 'overview',
+    overviewPose: overviewInfo.cameraPose,
     reducedMotion,
+    mobileViewport: isMobileViewport(),
     onModeChange: (mode, stationId) => {
-      presetBar?.setStationMode(mode === 'station');
+      presetBar?.setMode(mode);
       store.setState({ activeStationId: stationId });
       if (mode !== 'station') {
         inspector?.hide();
@@ -96,69 +139,124 @@ try {
     },
   });
 
-  loadingOverlay.setProgress(58, 'Building Lounge diorama & slots...');
-
-  const slotSystem = createSlotSystem();
-  /** @type {ReturnType<typeof loungeTemplate.build>} */
-  let activeRoom = loungeTemplate.build({ scene, mood: store.getState().mood });
-  scene.add(activeRoom.group);
-
-  function mountStorePlacements() {
-    const state = store.getState();
-    for (const p of state.placements) {
-      if (p.roomId !== activeRoom.meta.id) continue;
-      const item = state.items[p.itemId];
-      if (!item) continue;
-      slotSystem.placeItem({
-        room: activeRoom,
-        slotId: p.slotId,
-        item,
-        placement: p,
-      });
-    }
-  }
-
-  mountStorePlacements();
-
   /**
-   * Unmounts and disposes the active room, then rebuilds (memory-leak verification helper).
+   * Applies a parsed hash route (`overview`, `room`, or `station`).
+   * @param {import('./core/router.js').RouteState} route
    */
-  function cycleRoom() {
-    slotSystem.disposeAll();
-    activeRoom.dispose();
-    activeRoom = loungeTemplate.build({ scene, mood: store.getState().mood });
-    scene.add(activeRoom.group);
-    activeRoom.setLampsEnabled(store.getState().lampsOn);
-    mountStorePlacements();
-    return engine.getInfo();
+  async function applyRoute(route) {
+    if (route.mode === 'overview' || !route.roomId) {
+      const { cameraPose } = await roomManager.enterOverview(isMobileViewport());
+      stationCamera.enterOverview(cameraPose);
+      roomSwitcher.setActive(null);
+      miniMap.setActiveRoom(null);
+      moodPicker.setTitle('Lobby · House');
+      inspector.hide();
+      return;
+    }
+
+    const active = await roomManager.enterRoom(route.roomId);
+    const { roomConfig, room, worldPos, slotSystem } = active;
+    store.setState({ activeRoomId: roomConfig.id });
+    roomSwitcher.setActive(roomConfig.id);
+    miniMap.setActiveRoom(roomConfig.id);
+    moodPicker.setTitle(`Lobby · ${roomConfig.name}`);
+
+    const aspectBoost = window.innerWidth < window.innerHeight ? 1.38 : 1.0;
+    const basePresets = room.meta.cameraPresets;
+    const scaledPresets = {
+      ...basePresets,
+      isometric: {
+        pos: /** @type {[number, number, number]} */ ([
+          7.8 * aspectBoost,
+          6.35 * aspectBoost,
+          7.8 * aspectBoost,
+        ]),
+        target: basePresets.isometric.target,
+      },
+    };
+    stationCamera.setRoomContext(scaledPresets, worldPos);
+    presetBar.setActivePreset('isometric');
+
+    if (route.mode === 'station' && route.stationId && slotSystem) {
+      const mounted =
+        slotSystem.findMounted({ slotId: route.stationId }) ||
+        slotSystem.findMounted({ itemId: route.stationId });
+      if (mounted) {
+        const slotDef = room.slotDefs[mounted.slotId];
+        stationCamera.enterStation(slotDef.cameraPose, mounted.item.id, worldPos);
+        inspector.show(mounted.item, slotDef.label);
+        return;
+      }
+    }
+
+    inspector.hide();
+    stationCamera.flyToPreset('isometric');
   }
 
-  loadingOverlay.setProgress(84, 'Mounting UI & interactions...');
+  router = createRouter({
+    onChange: (route) => {
+      void applyRoute(route);
+    },
+  });
 
-  const moodPicker = createMoodPicker({
+  loadingOverlay.setProgress(55, 'Building rooms & hallway doors...');
+
+  moodPicker = createMoodPicker({
     initialMood: store.getState().mood,
     initialLampsOn: store.getState().lampsOn,
     onMoodSelect: (mood, label) => {
       store.setState({ mood: /** @type {any} */ (mood) });
-      activeRoom.atmosphere.setMood(mood);
+      atmosphere.setMood(mood);
+      roomManager.refreshOverviewLighting();
       toast.show(`Atmosphere: ${label}`);
     },
     onLampsToggle: (nextOn) => {
       store.setState({ lampsOn: nextOn });
-      activeRoom.setLampsEnabled(nextOn);
+      atmosphere.setLampsEnabled(nextOn);
+      roomManager.refreshOverviewLighting();
       toast.show(nextOn ? 'All cozy lights on' : 'All cozy lights off');
     },
   });
   moodPicker.mount(appRoot);
 
+  roomSwitcher = createRoomSwitcher({
+    rooms: houseRooms,
+    onSelectOverview: () => router.navigateToOverview(),
+    onSelectRoom: (roomId) => router.navigateToRoom(roomId),
+  });
+  roomSwitcher.mount(appRoot);
+
+  miniMap = createMiniMap({
+    rooms: houseRooms,
+    doors: roomManager.doors,
+    onSelectOverview: () => router.navigateToOverview(),
+    onSelectRoom: (roomId) => router.navigateToRoom(roomId),
+  });
+  miniMap.mount(appRoot);
+
   presetBar = createPresetBar({
-    initialPreset: store.getState().activeCameraPreset,
+    initialPreset: 'isometric',
     onPresetSelect: (viewKey) => {
       store.setState({ activeCameraPreset: viewKey });
       stationCamera.flyToPreset(viewKey);
+      const active = roomManager.getActiveRoom();
+      if (active) {
+        router.navigateToRoom(active.roomConfig.id, { silent: true });
+      }
     },
     onBack: () => {
       stationCamera.exitStation();
+      const active = roomManager.getActiveRoom();
+      if (active) {
+        router.navigateToRoom(active.roomConfig.id, { silent: true });
+      }
+    },
+    onStepRoom: (delta) => {
+      const currentId = roomManager.getActiveRoom()?.roomConfig.id || houseRooms[0].id;
+      const nextId = getSteppedRoomId(houseRooms, currentId, delta);
+      if (nextId) {
+        router.navigateToRoom(nextId);
+      }
     },
   });
   presetBar.mount(appRoot);
@@ -166,6 +264,10 @@ try {
   inspector = createItemInspector({
     onClose: () => {
       stationCamera.exitStation();
+      const active = roomManager.getActiveRoom();
+      if (active) {
+        router.navigateToRoom(active.roomConfig.id, { silent: true });
+      }
     },
   });
   inspector.mount(appRoot);
@@ -173,39 +275,83 @@ try {
   const picker = createPicker({
     domElement: canvas,
     camera,
-    getRoot: () => activeRoom.group,
+    getRoot: () => roomManager.houseGroup,
+    onHover: (hit) => {
+      if (stationCamera.getMode() === 'overview') {
+        const hoveredId = hit?.object.userData?.overviewRoomId || null;
+        roomManager.overviewLayer.setHoveredRoom(hoveredId);
+      } else {
+        roomManager.overviewLayer.setHoveredRoom(null);
+      }
+    },
     onSelect: (hit) => {
+      const ovRoomId = hit.object.userData?.overviewRoomId;
+      if (ovRoomId && stationCamera.getMode() === 'overview') {
+        router.navigateToRoom(String(ovRoomId));
+        return;
+      }
+
+      if (hit.interactiveId.startsWith('door-')) {
+        const roomA = String(hit.object.userData.doorRoomA);
+        const roomB = String(hit.object.userData.doorRoomB);
+        const currentId = roomManager.getActiveRoom()?.roomConfig.id;
+        const targetRoomId = currentId === roomA ? roomB : roomA;
+        toast.show(
+          `Entering ${houseRooms.find((r) => r.id === targetRoomId)?.name || targetRoomId}`
+        );
+        router.navigateToRoom(targetRoomId);
+        return;
+      }
+
+      const active = roomManager.getActiveRoom();
+      if (!active) return;
+
       if (hit.itemId) {
-        const mounted = slotSystem.findMounted({ slotId: hit.slotId, itemId: hit.itemId });
-        const slotDef = hit.slotId ? activeRoom.slotDefs[hit.slotId] : null;
+        const mounted = active.slotSystem.findMounted({ slotId: hit.slotId, itemId: hit.itemId });
+        const slotDef = hit.slotId ? active.room.slotDefs[hit.slotId] : null;
         if (mounted && slotDef) {
-          stationCamera.enterStation(slotDef.cameraPose, mounted.item.id);
+          stationCamera.enterStation(slotDef.cameraPose, mounted.item.id, active.worldPos);
           inspector.show(mounted.item, slotDef.label);
+          router.navigateToStation(active.roomConfig.id, mounted.slotId, { silent: true });
         }
         return;
       }
 
-      const feedback = activeRoom.toggleBuiltIn(hit.interactiveId);
+      const feedback = active.room.toggleBuiltIn(hit.interactiveId);
       if (feedback) {
         toast.show(feedback);
       }
     },
   });
 
+  // Resolve initial route (#overview by default, or deep-linked #room/...)
+  loadingOverlay.setProgress(86, 'Applying initial view...');
+  await applyRoute(router.getCurrent());
+
+  const handleViewportChange = () => {
+    stationCamera.setMobileViewport(isMobileViewport());
+  };
+  window.addEventListener('resize', handleViewportChange);
+
   /** @type {any} */ (window).__LOBBY_APP__ = {
     getInfo: () => engine.getInfo(),
-    cycleRoom,
-    placeItem: (/** @type {string} */ slotId, /** @type {any} */ item) =>
-      slotSystem.placeItem({ room: activeRoom, slotId, item }),
-    exitStation: () => stationCamera.exitStation(),
+    getMode: () => stationCamera.getMode(),
+    getLoadedRooms: () => roomManager.getLoadedRoomIds(),
+    getRoomWorldPosition,
+    enterOverview: () => router.navigateToOverview(),
+    enterRoom: (/** @type {string} */ id) => router.navigateToRoom(id),
     disposeAll: () => {
+      window.removeEventListener('resize', handleViewportChange);
+      router.dispose();
       picker.dispose();
       moodPicker.unmount();
+      roomSwitcher.unmount();
+      miniMap.unmount();
       presetBar.unmount();
       inspector.unmount();
       toast.unmount();
-      slotSystem.disposeAll();
-      activeRoom.dispose();
+      roomManager.dispose();
+      atmosphere.dispose();
       stationCamera.dispose();
       engine.dispose();
     },
@@ -220,7 +366,8 @@ try {
     const elapsed = clock.elapsedTime;
 
     stationCamera.update(dt);
-    activeRoom.update(dt, elapsed);
+    atmosphere.update(elapsed);
+    roomManager.update(dt, elapsed);
     engine.render();
 
     if (!firstFrameRendered) {
@@ -231,7 +378,9 @@ try {
   }
 
   animate();
-} catch (err) {
+}
+
+boot().catch((err) => {
   console.error(err);
   loadingOverlay.showError(err);
-}
+});

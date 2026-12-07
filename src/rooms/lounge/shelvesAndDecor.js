@@ -76,148 +76,194 @@ function createPompomFlowerBouquet(vaseMat) {
 /**
  * Builds the Lounge tall recessed bookcase, low walnut bookcase, plants, candle, and decor.
  * @param {ReturnType<import('../../engine/materials.js').createMaterialPalette>} mats
+ * @param {{ hasLeftNiche?: boolean }} [opts]
  */
-export function buildShelvesAndDecor(mats) {
+export function buildShelvesAndDecor(mats, opts = {}) {
+  const hasLeftNiche = opts.hasLeftNiche ?? true;
   const group = new THREE.Group();
+  const upperGroup = new THREE.Group();
+  group.add(upperGroup);
 
-  // 1. Left Wall Recessed Tall Bookcase
-  const nicheGroup = new THREE.Group();
-  const nicheZMin = 1.44;
-  const nicheZMax = 2.38;
-  const nicheW = nicheZMax - nicheZMin;
-  const nicheZMid = (nicheZMin + nicheZMax) * 0.5;
-  const nicheXBack = -2.66;
-  const nicheDepth = 0.21;
-  const nicheXMid = nicheXBack + nicheDepth * 0.5;
-  const boardT = 0.026;
+  /** @type {THREE.PointLight | null} */
+  let candleLight = null;
 
-  const backPanel = new THREE.Mesh(new THREE.BoxGeometry(0.016, 2.97, nicheW), mats.darkWalnut);
-  backPanel.position.set(nicheXBack, 2.97 * 0.5, nicheZMid);
-  nicheGroup.add(enableShadows(backPanel));
+  if (hasLeftNiche) {
+    // 1. Left Wall Recessed Tall Bookcase (split at Y=1.46 so overview hides upper cubbies cleanly)
+    const nicheGroup = new THREE.Group();
+    const nicheZMin = 1.44;
+    const nicheZMax = 2.38;
+    const nicheW = nicheZMax - nicheZMin;
+    const nicheZMid = (nicheZMin + nicheZMax) * 0.5;
+    const nicheXBack = -2.66;
+    const nicheDepth = 0.21;
+    const nicheXMid = nicheXBack + nicheDepth * 0.5;
+    const boardT = 0.026;
+    const cutH = 1.46;
 
-  [-1, 1].forEach((s) => {
-    const side = new THREE.Mesh(new THREE.BoxGeometry(nicheDepth, 2.97, boardT), mats.darkWalnut);
-    side.position.set(nicheXMid, 2.97 * 0.5, nicheZMid + s * (nicheW * 0.5 - boardT * 0.5));
-    nicheGroup.add(enableShadows(side));
-  });
+    const backLow = new THREE.Mesh(new THREE.BoxGeometry(0.016, cutH, nicheW), mats.darkWalnut);
+    backLow.position.set(nicheXBack, cutH * 0.5, nicheZMid);
+    nicheGroup.add(enableShadows(backLow));
 
-  const divider = new THREE.Mesh(
-    new THREE.BoxGeometry(nicheDepth - 0.01, 2.3, boardT),
-    mats.darkWalnut
-  );
-  divider.position.set(nicheXMid, 0.67 + 2.3 * 0.5, nicheZMid);
-  nicheGroup.add(enableShadows(divider));
+    const backUp = new THREE.Mesh(
+      new THREE.BoxGeometry(0.016, 2.97 - cutH, nicheW),
+      mats.darkWalnut
+    );
+    backUp.position.set(nicheXBack, cutH + (2.97 - cutH) * 0.5, nicheZMid);
+    upperGroup.add(enableShadows(backUp));
 
-  const shelfHeights = [0.67, 1.24, 1.81, 2.38, 2.96];
-  shelfHeights.forEach((sy) => {
-    const sh = new THREE.Mesh(new THREE.BoxGeometry(nicheDepth, boardT, nicheW), mats.darkWalnut);
-    sh.position.set(nicheXMid, sy, nicheZMid);
-    nicheGroup.add(enableShadows(sh));
-  });
+    [-1, 1].forEach((s) => {
+      const sideLow = new THREE.Mesh(
+        new THREE.BoxGeometry(nicheDepth, cutH, boardT),
+        mats.darkWalnut
+      );
+      sideLow.position.set(nicheXMid, cutH * 0.5, nicheZMid + s * (nicheW * 0.5 - boardT * 0.5));
+      nicheGroup.add(enableShadows(sideLow));
 
-  [-1, 1].forEach((s) => {
-    const door = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.64, nicheW * 0.48), mats.flutedWood);
-    door.position.set(nicheXBack + nicheDepth - 0.012, 0.335, nicheZMid + s * (nicheW * 0.245));
-    nicheGroup.add(enableShadows(door));
-  });
+      const sideUp = new THREE.Mesh(
+        new THREE.BoxGeometry(nicheDepth, 2.97 - cutH, boardT),
+        mats.darkWalnut
+      );
+      sideUp.position.set(
+        nicheXMid,
+        cutH + (2.97 - cutH) * 0.5,
+        nicheZMid + s * (nicheW * 0.5 - boardT * 0.5)
+      );
+      upperGroup.add(enableShadows(sideUp));
+    });
 
-  const colLeftZ = 2.13;
-  const colRightZ = 1.69;
+    const divLow = new THREE.Mesh(
+      new THREE.BoxGeometry(nicheDepth - 0.01, cutH - 0.67, boardT),
+      mats.darkWalnut
+    );
+    divLow.position.set(nicheXMid, 0.67 + (cutH - 0.67) * 0.5, nicheZMid);
+    nicheGroup.add(enableShadows(divLow));
 
-  const sageVase = createLatheVessel(
-    [
-      [0, 0],
-      [0.04, 0],
-      [0.072, 0.09],
-      [0.062, 0.2],
-      [0.028, 0.25],
-      [0.032, 0.27],
-      [0.024, 0.27],
-    ],
-    mats.sageCeramic,
-    20
-  );
-  sageVase.position.set(nicheXMid + 0.01, 2.393, colLeftZ);
-  nicheGroup.add(sageVase);
+    const divUp = new THREE.Mesh(
+      new THREE.BoxGeometry(nicheDepth - 0.01, 2.97 - cutH, boardT),
+      mats.darkWalnut
+    );
+    divUp.position.set(nicheXMid, cutH + (2.97 - cutH) * 0.5, nicheZMid);
+    upperGroup.add(enableShadows(divUp));
 
-  const darkBottle = createLatheVessel(
-    [
-      [0, 0],
-      [0.045, 0],
-      [0.052, 0.14],
-      [0.022, 0.2],
-      [0.024, 0.25],
-      [0.018, 0.25],
-    ],
-    mats.charcoalMat,
-    18
-  );
-  darkBottle.position.set(nicheXMid + 0.01, 2.393, colRightZ);
-  nicheGroup.add(darkBottle);
+    [0.67, 1.24].forEach((sy) => {
+      const sh = new THREE.Mesh(new THREE.BoxGeometry(nicheDepth, boardT, nicheW), mats.darkWalnut);
+      sh.position.set(nicheXMid, sy, nicheZMid);
+      nicheGroup.add(enableShadows(sh));
+    });
 
-  const candleJar = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.068, 0.064, 0.17, 20),
-    mats.candleGlow
-  );
-  candleJar.position.set(nicheXMid + 0.02, 1.823 + 0.085, colLeftZ);
-  candleJar.name = 'interactive-candle';
-  nicheGroup.add(candleJar);
+    [1.81, 2.38, 2.96].forEach((sy) => {
+      const sh = new THREE.Mesh(new THREE.BoxGeometry(nicheDepth, boardT, nicheW), mats.darkWalnut);
+      sh.position.set(nicheXMid, sy, nicheZMid);
+      upperGroup.add(enableShadows(sh));
+    });
 
-  const candleLight = new THREE.PointLight(0xff7722, 1.2, 1.3, 1.8);
-  candleLight.position.set(nicheXMid + 0.06, 1.97, colLeftZ);
-  nicheGroup.add(candleLight);
+    [-1, 1].forEach((s) => {
+      const door = new THREE.Mesh(
+        new THREE.BoxGeometry(0.024, 0.64, nicheW * 0.48),
+        mats.flutedWood
+      );
+      door.position.set(nicheXBack + nicheDepth - 0.012, 0.335, nicheZMid + s * (nicheW * 0.245));
+      nicheGroup.add(enableShadows(door));
+    });
 
-  const cubbyClock = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.14, 0.14), mats.whiteMatte);
-  cubbyClock.position.set(nicheXMid + 0.02, 1.823 + 0.07, colRightZ);
-  const cubbyClockDial = new THREE.Mesh(
-    new THREE.CircleGeometry(0.05, 16),
-    new THREE.MeshStandardMaterial({ color: 0x262426, roughness: 0.5 })
-  );
-  cubbyClockDial.rotation.y = Math.PI * 0.5;
-  cubbyClockDial.position.set(nicheXMid + 0.046, 1.823 + 0.07, colRightZ);
-  nicheGroup.add(enableShadows(cubbyClock), cubbyClockDial);
+    const colLeftZ = 2.13;
+    const colRightZ = 1.69;
 
-  const lavenderMat = new THREE.MeshStandardMaterial({ color: 0x7d7484, roughness: 0.5 });
-  const lavVase = createLatheVessel(
-    [
-      [0, 0],
-      [0.045, 0],
-      [0.075, 0.08],
-      [0.068, 0.16],
-      [0.036, 0.2],
-      [0.03, 0.2],
-    ],
-    lavenderMat,
-    20
-  );
-  lavVase.position.set(nicheXMid + 0.01, 1.253, colLeftZ);
-  nicheGroup.add(lavVase);
+    const sageVase = createLatheVessel(
+      [
+        [0, 0],
+        [0.04, 0],
+        [0.072, 0.09],
+        [0.062, 0.2],
+        [0.028, 0.25],
+        [0.032, 0.27],
+        [0.024, 0.27],
+      ],
+      mats.sageCeramic,
+      20
+    );
+    sageVase.position.set(nicheXMid + 0.01, 2.393, colLeftZ);
+    upperGroup.add(sageVase);
 
-  const cubbyStack = createBookStack(mats.pageMat, 4, 0.22, 0.15, 211);
-  cubbyStack.position.set(nicheXMid + 0.01, 1.253, colRightZ);
-  nicheGroup.add(cubbyStack);
+    const darkBottle = createLatheVessel(
+      [
+        [0, 0],
+        [0.045, 0],
+        [0.052, 0.14],
+        [0.022, 0.2],
+        [0.024, 0.25],
+        [0.018, 0.25],
+      ],
+      mats.charcoalMat,
+      18
+    );
+    darkBottle.position.set(nicheXMid + 0.01, 2.393, colRightZ);
+    upperGroup.add(darkBottle);
 
-  const cubbyBooksL = createBookRow(mats.pageMat, 5, 0.24, 0.22, 0.15, 222);
-  cubbyBooksL.rotation.y = Math.PI * 0.5;
-  cubbyBooksL.position.set(nicheXMid + 0.01, 0.683, colLeftZ + 0.12);
-  nicheGroup.add(cubbyBooksL);
+    const candleJar = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.068, 0.064, 0.17, 20),
+      mats.candleGlow
+    );
+    candleJar.position.set(nicheXMid + 0.02, 1.823 + 0.085, colLeftZ);
+    candleJar.name = 'interactive-candle';
+    upperGroup.add(candleJar);
 
-  const redVase = createLatheVessel(
-    [
-      [0, 0],
-      [0.044, 0],
-      [0.074, 0.09],
-      [0.062, 0.18],
-      [0.032, 0.22],
-      [0.025, 0.22],
-    ],
-    mats.terracotta,
-    20
-  );
-  redVase.position.set(nicheXMid + 0.01, 0.683, colRightZ);
-  nicheGroup.add(redVase);
+    candleLight = new THREE.PointLight(0xff7722, 1.2, 1.3, 1.8);
+    candleLight.position.set(nicheXMid + 0.06, 1.97, colLeftZ);
+    upperGroup.add(candleLight);
 
-  group.add(nicheGroup);
+    const cubbyClock = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.14, 0.14), mats.whiteMatte);
+    cubbyClock.position.set(nicheXMid + 0.02, 1.823 + 0.07, colRightZ);
+    const cubbyClockDial = new THREE.Mesh(
+      new THREE.CircleGeometry(0.05, 16),
+      new THREE.MeshStandardMaterial({ color: 0x262426, roughness: 0.5 })
+    );
+    cubbyClockDial.rotation.y = Math.PI * 0.5;
+    cubbyClockDial.position.set(nicheXMid + 0.046, 1.823 + 0.07, colRightZ);
+    upperGroup.add(enableShadows(cubbyClock), cubbyClockDial);
+
+    const lavenderMat = new THREE.MeshStandardMaterial({ color: 0x7d7484, roughness: 0.5 });
+    const lavVase = createLatheVessel(
+      [
+        [0, 0],
+        [0.045, 0],
+        [0.075, 0.08],
+        [0.068, 0.16],
+        [0.036, 0.2],
+        [0.03, 0.2],
+      ],
+      lavenderMat,
+      20
+    );
+    lavVase.position.set(nicheXMid + 0.01, 1.253, colLeftZ);
+    nicheGroup.add(lavVase);
+
+    const cubbyStack = createBookStack(mats.pageMat, 4, 0.22, 0.15, 211);
+    cubbyStack.position.set(nicheXMid + 0.01, 1.253, colRightZ);
+    nicheGroup.add(cubbyStack);
+
+    const cubbyBooksL = createBookRow(mats.pageMat, 5, 0.24, 0.22, 0.15, 222);
+    cubbyBooksL.rotation.y = Math.PI * 0.5;
+    cubbyBooksL.position.set(nicheXMid + 0.01, 0.683, colLeftZ + 0.12);
+    nicheGroup.add(cubbyBooksL);
+
+    const redVase = createLatheVessel(
+      [
+        [0, 0],
+        [0.044, 0],
+        [0.074, 0.09],
+        [0.062, 0.18],
+        [0.032, 0.22],
+        [0.025, 0.22],
+      ],
+      mats.terracotta,
+      20
+    );
+    redVase.position.set(nicheXMid + 0.01, 0.683, colRightZ);
+    nicheGroup.add(redVase);
+
+    group.add(nicheGroup);
+  }
 
   const floorPlant = createBroadLeafPlant({
     potMat: mats.creamCeramic,
@@ -230,7 +276,7 @@ export function buildShelvesAndDecor(mats) {
     leafHeight: 0.56,
     seed: 901,
   });
-  floorPlant.position.set(-2.02, 0, 1.92);
+  floorPlant.position.set(hasLeftNiche ? -2.02 : -1.85, 0, hasLeftNiche ? 1.92 : 2.15);
   group.add(floorPlant);
 
   // 2. Right Wall Long Low Walnut Bookcase
@@ -412,6 +458,7 @@ export function buildShelvesAndDecor(mats) {
 
   return {
     group,
+    upperGroup,
     candleLight,
     mushroomLight: mushLight,
   };

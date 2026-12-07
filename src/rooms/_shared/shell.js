@@ -3,15 +3,27 @@ import * as THREE from 'three';
 import { enableShadows } from '../../engine/helpers.js';
 
 /**
- * Builds the cutaway room shell, brick pillar, 3x3 window cutout, and area rug.
+ * Builds the cutaway room shell with clean lower/upper wall split (for overview low-wall mode),
+ * optional left recessed niche or hallway doorway, brick corner pillar, 3x3 window, and rug.
  * @param {ReturnType<import('../../engine/materials.js').createMaterialPalette>} mats
- * @param {{ hasLeftNiche?: boolean, hasBrickPillar?: boolean }} [opts]
+ * @param {{ hasLeftNiche?: boolean, hasBrickPillar?: boolean, hasDoorOnLeft?: boolean }} [opts]
  */
 export function buildCutawayShell(mats, opts = {}) {
   const hasLeftNiche = opts.hasLeftNiche ?? true;
+  const hasDoorOnLeft = opts.hasDoorOnLeft ?? false;
   const hasBrickPillar = opts.hasBrickPillar ?? true;
+
   const group = new THREE.Group();
+  const lowerWalls = new THREE.Group();
+  const upperWalls = new THREE.Group();
+  const cutawayCaps = new THREE.Group();
+  cutawayCaps.visible = false;
+
+  group.add(lowerWalls, upperWalls, cutawayCaps);
+
+  const cutH = 1.46;
   const wallH = 3.45;
+  const upperH = wallH - cutH;
   const wallT = 0.22;
 
   // 1. Cutaway Diorama Slab & Oak Hardwood Floor
@@ -26,18 +38,36 @@ export function buildCutawayShell(mats, opts = {}) {
   floor.castShadow = false;
   group.add(floor);
 
+  /**
+   * Helper to add a wall block split cleanly at cutH = 1.46 so overview lowers walls cleanly.
+   * @param {number} x
+   * @param {number} z
+   * @param {number} w
+   * @param {number} d
+   * @param {number} [maxH]
+   */
+  function addSplitWallBlock(x, z, w, d, maxH = wallH) {
+    const lowH = Math.min(cutH, maxH);
+    const low = new THREE.Mesh(new THREE.BoxGeometry(w, lowH, d), mats.plasterWall);
+    low.position.set(x, lowH * 0.5, z);
+    lowerWalls.add(enableShadows(low));
+
+    if (maxH > cutH) {
+      const topH = maxH - cutH;
+      const up = new THREE.Mesh(new THREE.BoxGeometry(w, topH, d), mats.plasterWall);
+      up.position.set(x, cutH + topH * 0.5, z);
+      upperWalls.add(enableShadows(up));
+
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(w + 0.01, 0.03, d + 0.01), mats.plasterTrim);
+      cap.position.set(x, cutH + 0.015, z);
+      cutawayCaps.add(enableShadows(cap));
+    }
+  }
+
   // 2. Left Wall (X = -2.5 inner surface)
   if (hasLeftNiche) {
-    const leftMain = new THREE.Mesh(new THREE.BoxGeometry(wallT, wallH, 4.16), mats.plasterWall);
-    leftMain.position.set(-2.5 - wallT * 0.5, wallH * 0.5, -0.64);
-    group.add(enableShadows(leftMain));
-
-    const leftFrontPillar = new THREE.Mesh(
-      new THREE.BoxGeometry(wallT, wallH, 0.16),
-      mats.plasterWall
-    );
-    leftFrontPillar.position.set(-2.5 - wallT * 0.5, wallH * 0.5, 2.46);
-    group.add(enableShadows(leftFrontPillar));
+    addSplitWallBlock(-2.5 - wallT * 0.5, -0.64, wallT, 4.16);
+    addSplitWallBlock(-2.5 - wallT * 0.5, 2.46, wallT, 0.16);
 
     const nicheTopH = wallH - 2.98;
     const leftNicheHeader = new THREE.Mesh(
@@ -45,15 +75,25 @@ export function buildCutawayShell(mats, opts = {}) {
       mats.plasterWall
     );
     leftNicheHeader.position.set(-2.5 - wallT * 0.5, 2.98 + nicheTopH * 0.5, 1.91);
-    group.add(enableShadows(leftNicheHeader));
+    upperWalls.add(enableShadows(leftNicheHeader));
 
-    const leftNicheBack = new THREE.Mesh(new THREE.BoxGeometry(0.05, 2.98, 0.94), mats.plasterWall);
-    leftNicheBack.position.set(-2.695, 2.98 * 0.5, 1.91);
-    group.add(enableShadows(leftNicheBack));
+    // Back backing behind recessed niche split at cutH
+    addSplitWallBlock(-2.695, 1.91, 0.05, 0.94, 2.98);
+  } else if (hasDoorOnLeft) {
+    // Wall up to doorway opening (Z = -2.72 .. +1.48)
+    addSplitWallBlock(-2.5 - wallT * 0.5, -0.62, wallT, 4.2);
+    // Front edge pillar past doorway (Z = +2.28 .. +2.54)
+    addSplitWallBlock(-2.5 - wallT * 0.5, 2.41, wallT, 0.26);
+    // Header above doorway (Z = +1.48 .. +2.28, Y = 2.15 .. 3.45)
+    const doorHeadH = wallH - 2.15;
+    const doorHeader = new THREE.Mesh(
+      new THREE.BoxGeometry(wallT, doorHeadH, 0.8),
+      mats.plasterWall
+    );
+    doorHeader.position.set(-2.5 - wallT * 0.5, 2.15 + doorHeadH * 0.5, 1.88);
+    upperWalls.add(enableShadows(doorHeader));
   } else {
-    const leftSolid = new THREE.Mesh(new THREE.BoxGeometry(wallT, wallH, 5.26), mats.plasterWall);
-    leftSolid.position.set(-2.5 - wallT * 0.5, wallH * 0.5, -0.09);
-    group.add(enableShadows(leftSolid));
+    addSplitWallBlock(-2.5 - wallT * 0.5, -0.09, wallT, 5.26);
   }
 
   // 3. Right Wall (Z = -2.5 inner surface) built around real 3D window opening
@@ -67,27 +107,13 @@ export function buildCutawayShell(mats, opts = {}) {
   const winCenterY = (winY1 + winY2) * 0.5;
 
   const rightSegLeftW = winX1 - -2.72;
-  const rightSegLeft = new THREE.Mesh(
-    new THREE.BoxGeometry(rightSegLeftW, wallH, wallT),
-    mats.plasterWall
-  );
-  rightSegLeft.position.set(-2.72 + rightSegLeftW * 0.5, wallH * 0.5, -2.5 - wallT * 0.5);
-  group.add(enableShadows(rightSegLeft));
+  addSplitWallBlock(-2.72 + rightSegLeftW * 0.5, -2.5 - wallT * 0.5, rightSegLeftW, wallT);
 
   const rightSegRightW = 2.54 - winX2;
-  const rightSegRight = new THREE.Mesh(
-    new THREE.BoxGeometry(rightSegRightW, wallH, wallT),
-    mats.plasterWall
-  );
-  rightSegRight.position.set(winX2 + rightSegRightW * 0.5, wallH * 0.5, -2.5 - wallT * 0.5);
-  group.add(enableShadows(rightSegRight));
+  addSplitWallBlock(winX2 + rightSegRightW * 0.5, -2.5 - wallT * 0.5, rightSegRightW, wallT);
 
-  const rightSegBottom = new THREE.Mesh(
-    new THREE.BoxGeometry(winW, winY1, wallT),
-    mats.plasterWall
-  );
-  rightSegBottom.position.set(winCenterX, winY1 * 0.5, -2.5 - wallT * 0.5);
-  group.add(enableShadows(rightSegBottom));
+  // Below window sill (Y = 0..1.46) stays cleanly in lowerWalls
+  addSplitWallBlock(winCenterX, -2.5 - wallT * 0.5, winW, wallT, winY1);
 
   const rightTopH = wallH - winY2;
   const rightSegTop = new THREE.Mesh(
@@ -95,9 +121,9 @@ export function buildCutawayShell(mats, opts = {}) {
     mats.plasterWall
   );
   rightSegTop.position.set(winCenterX, winY2 + rightTopH * 0.5, -2.5 - wallT * 0.5);
-  group.add(enableShadows(rightSegTop));
+  upperWalls.add(enableShadows(rightSegTop));
 
-  // 4. Multi-pane 3x3 White Window Frame & Muntins
+  // 4. Multi-pane 3x3 White Window Frame & Muntins (upperWalls)
   const windowGroup = new THREE.Group();
   const frameDepth = 0.24;
   const outerBar = 0.06;
@@ -138,7 +164,7 @@ export function buildCutawayShell(mats, opts = {}) {
     hBar.position.set(winCenterX, my, -2.5 - wallT * 0.5 + 0.02);
     windowGroup.add(hBar);
   }
-  group.add(enableShadows(windowGroup, true, true));
+  upperWalls.add(enableShadows(windowGroup, true, true));
 
   const skyBackdrop = new THREE.Mesh(
     new THREE.PlaneGeometry(winW - 0.04, winH - 0.04),
@@ -147,18 +173,27 @@ export function buildCutawayShell(mats, opts = {}) {
   skyBackdrop.position.set(winCenterX, winCenterY, -2.725);
   skyBackdrop.castShadow = false;
   skyBackdrop.receiveShadow = false;
-  group.add(skyBackdrop);
+  upperWalls.add(skyBackdrop);
 
-  // 5. Exposed Brick Corner Pillar + Plaster Cap
+  // 5. Exposed Brick Corner Pillar + Plaster Cap (split at cutH)
   if (hasBrickPillar) {
     const pillarSize = 0.56;
     const brickH = 3.23;
-    const brickPillar = new THREE.Mesh(
-      new THREE.BoxGeometry(pillarSize, brickH, pillarSize),
+
+    const brickLow = new THREE.Mesh(
+      new THREE.BoxGeometry(pillarSize, cutH, pillarSize),
       mats.brick
     );
-    brickPillar.position.set(-2.5 + pillarSize * 0.5, brickH * 0.5, -2.5 + pillarSize * 0.5);
-    group.add(enableShadows(brickPillar));
+    brickLow.position.set(-2.5 + pillarSize * 0.5, cutH * 0.5, -2.5 + pillarSize * 0.5);
+    lowerWalls.add(enableShadows(brickLow));
+
+    const brickUpH = brickH - cutH;
+    const brickUp = new THREE.Mesh(
+      new THREE.BoxGeometry(pillarSize, brickUpH, pillarSize),
+      mats.brick
+    );
+    brickUp.position.set(-2.5 + pillarSize * 0.5, cutH + brickUpH * 0.5, -2.5 + pillarSize * 0.5);
+    upperWalls.add(enableShadows(brickUp));
 
     const pillarCapH = wallH - brickH;
     const pillarCap = new THREE.Mesh(
@@ -170,7 +205,14 @@ export function buildCutawayShell(mats, opts = {}) {
       brickH + pillarCapH * 0.5,
       -2.5 + pillarSize * 0.5
     );
-    group.add(enableShadows(pillarCap));
+    upperWalls.add(enableShadows(pillarCap));
+
+    const pillarCutCap = new THREE.Mesh(
+      new THREE.BoxGeometry(pillarSize + 0.015, 0.03, pillarSize + 0.015),
+      mats.plasterTrim
+    );
+    pillarCutCap.position.set(-2.5 + pillarSize * 0.5, cutH + 0.015, -2.5 + pillarSize * 0.5);
+    cutawayCaps.add(enableShadows(pillarCutCap));
   }
 
   // 6. Soft Oatmeal Area Rug in center-front of room
@@ -180,8 +222,23 @@ export function buildCutawayShell(mats, opts = {}) {
   rug.castShadow = false;
   group.add(rug);
 
+  /**
+   * Switches between full room height (for active room) and low cutaway walls (for overview/neighbor).
+   * @param {boolean} lowCutaway
+   */
+  function setLowCutaway(lowCutaway) {
+    upperWalls.visible = !lowCutaway;
+    cutawayCaps.visible = lowCutaway;
+  }
+
+  // Unused helper variable guard
+  void upperH;
+
   return {
     group,
+    lowerWalls,
+    upperWalls,
     windowCenter: new THREE.Vector3(winCenterX, winCenterY, -2.5),
+    setLowCutaway,
   };
 }

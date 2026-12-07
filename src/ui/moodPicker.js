@@ -12,6 +12,8 @@
 export function createMoodPicker({ initialMood, initialLampsOn, onMoodSelect, onLampsToggle }) {
   /** @type {HTMLElement | null} */
   let container = null;
+  /** @type {HTMLElement | null} */
+  let badgeLabelEl = null;
   let lampsOn = initialLampsOn;
   let activeMood = initialMood;
 
@@ -31,7 +33,12 @@ export function createMoodPicker({ initialMood, initialLampsOn, onMoodSelect, on
 
     const badge = document.createElement('div');
     badge.className = 'brand-badge';
-    badge.innerHTML = `<span class="pulse-dot" aria-hidden="true"></span><span>Cozy Studio 3D · Lounge</span>`;
+    const dot = document.createElement('span');
+    dot.className = 'pulse-dot';
+    dot.setAttribute('aria-hidden', 'true');
+    badgeLabelEl = document.createElement('span');
+    badgeLabelEl.textContent = 'Lobby · House';
+    badge.append(dot, badgeLabelEl);
 
     const actions = document.createElement('div');
     actions.className = 'hud-actions';
@@ -80,12 +87,20 @@ export function createMoodPicker({ initialMood, initialLampsOn, onMoodSelect, on
     root.appendChild(container);
   }
 
+  /** @param {string} title */
+  function setTitle(title) {
+    if (badgeLabelEl) {
+      badgeLabelEl.textContent = title;
+    }
+  }
+
   function unmount() {
     cleanups.forEach((fn) => fn());
     cleanups.length = 0;
     container?.remove();
     container = null;
+    badgeLabelEl = null;
   }
 
-  return { mount, unmount };
+  return { mount, unmount, setTitle };
 }
