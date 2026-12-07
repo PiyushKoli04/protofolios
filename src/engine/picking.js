@@ -48,16 +48,17 @@ export function createPicker({ domElement, camera, getRoot, onSelect, onHover })
   let hoveredId = null;
 
   /**
-   * Performs a raycast from pointer coordinates.
-   * @param {PointerEvent} e
+   * Performs a raycast from viewport client coordinates.
+   * @param {number} clientX
+   * @param {number} clientY
    */
-  function pickAtEvent(e) {
+  function pickAtPoint(clientX, clientY) {
     const root = getRoot();
     if (!root) return null;
     const rect = domElement.getBoundingClientRect();
     if (rect.width === 0 || rect.height === 0) return null;
-    ndc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-    ndc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+    ndc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+    ndc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
     raycaster.setFromCamera(ndc, camera);
     const hits = raycaster.intersectObjects(root.children, true);
     for (const h of hits) {
@@ -66,6 +67,14 @@ export function createPicker({ domElement, camera, getRoot, onSelect, onHover })
       if (resolved) return resolved;
     }
     return null;
+  }
+
+  /**
+   * Performs a raycast from pointer coordinates.
+   * @param {PointerEvent} e
+   */
+  function pickAtEvent(e) {
+    return pickAtPoint(e.clientX, e.clientY);
   }
 
   /** @param {PointerEvent} e */
@@ -107,6 +116,7 @@ export function createPicker({ domElement, camera, getRoot, onSelect, onHover })
 
   return {
     pickAtEvent,
+    pickAtPoint,
     dispose,
   };
 }

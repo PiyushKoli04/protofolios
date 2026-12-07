@@ -31,11 +31,14 @@
  * @property {string} [tint]
  *
  * @typedef {object} AppState
+ * @property {import('../house/houseLayout.js').HouseRoomConfig[]} [rooms]
  * @property {string} activeRoomId
  * @property {RoomMood} mood
  * @property {boolean} lampsOn
  * @property {string} activeCameraPreset
  * @property {string | null} activeStationId
+ * @property {boolean} [editMode]
+ * @property {string | null} [selectedItemId]
  * @property {Record<string, ShowcaseItem>} items
  * @property {Placement[]} placements
  */
@@ -62,7 +65,7 @@ export function createStore(initialState, options = {}) {
   let past = [];
   /** @type {AppState[]} */
   let future = [];
-  /** @type {Set<(nextState: AppState, prevState: AppState) => void>} */
+  /** @type {Set<(nextState: AppState, prevState: AppState, meta?: { fromHistory?: boolean }) => void>} */
   const subscribers = new Set();
 
   /**
@@ -76,10 +79,11 @@ export function createStore(initialState, options = {}) {
   /**
    * Notifies all subscribers of a state transition.
    * @param {AppState} prev
+   * @param {{ fromHistory?: boolean }} [meta]
    */
-  function notify(prev) {
+  function notify(prev, meta) {
     for (const listener of Array.from(subscribers)) {
-      listener(state, prev);
+      listener(state, prev, meta);
     }
   }
 
@@ -102,7 +106,7 @@ export function createStore(initialState, options = {}) {
     }
 
     state = next;
-    notify(prev);
+    notify(prev, { fromHistory: false });
   }
 
   /**
@@ -115,8 +119,8 @@ export function createStore(initialState, options = {}) {
     const restored = past.pop();
     if (!restored) return false;
     future.push(cloneSnapshot(prev));
-    state = restored;
-    notify(prev);
+    state = { ...restored, editMode: prev.editMode, activeStationId: null };
+    notify(prev, { fromHistory: true });
     return true;
   }
 
@@ -130,8 +134,8 @@ export function createStore(initialState, options = {}) {
     const restored = future.pop();
     if (!restored) return false;
     past.push(cloneSnapshot(prev));
-    state = restored;
-    notify(prev);
+    state = { ...restored, editMode: prev.editMode, activeStationId: null };
+    notify(prev, { fromHistory: true });
     return true;
   }
 
@@ -150,7 +154,7 @@ export function createStore(initialState, options = {}) {
 
   /**
    * Subscribes to store changes and returns an unsubscribe function.
-   * @param {(nextState: AppState, prevState: AppState) => void} listener
+   * @param {(nextState: AppState, prevState: AppState, meta?: { fromHistory?: boolean }) => void} listener
    * @returns {() => void}
    */
   function subscribe(listener) {

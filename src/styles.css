@@ -682,3 +682,612 @@ body,
     font-size: 11.5px;
   }
 }
+
+/* ==========================================================================
+   Phase 4: House Editor Toolbar, Inventory Drawer, Upload & Inspector Form
+   ========================================================================== */
+
+.edit-toggle-btn {
+  position: fixed;
+  top: 68px;
+  right: 20px;
+  z-index: 20;
+  appearance: none;
+  border: 1px solid var(--glass-border);
+  background: var(--glass-bg);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  color: var(--text-main);
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 9px 16px;
+  min-height: 40px;
+  border-radius: 999px;
+  cursor: pointer;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.2);
+  transition:
+    background 0.2s ease,
+    border-color 0.2s ease,
+    transform 0.15s ease;
+}
+
+.edit-toggle-btn:hover {
+  background: rgba(255, 240, 220, 0.16);
+}
+
+.edit-toggle-btn.active {
+  background: rgba(243, 181, 98, 0.28);
+  border-color: rgba(243, 181, 98, 0.72);
+  color: #fff8ed;
+  box-shadow: 0 0 18px var(--accent-glow);
+}
+
+.editor-toolbar {
+  position: fixed;
+  top: 116px;
+  left: 20px;
+  right: 20px;
+  max-width: max-content;
+  z-index: 19;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  border-radius: 18px;
+  background: var(--glass-bg);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid var(--glass-border);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.24);
+}
+
+.editor-room-controls {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.editor-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.editor-input,
+.editor-select,
+.upload-type-select,
+.inspector-field input,
+.inspector-field textarea {
+  font-family: inherit;
+  font-size: 12px;
+  color: var(--text-main);
+  background: rgba(16, 14, 12, 0.45);
+  border: 1px solid rgba(255, 232, 198, 0.24);
+  border-radius: 10px;
+  padding: 6px 9px;
+}
+
+.editor-input {
+  width: 118px;
+}
+
+.editor-btn {
+  appearance: none;
+  border: 1px solid rgba(255, 232, 198, 0.24);
+  background: rgba(255, 240, 220, 0.1);
+  color: var(--text-main);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 6px 11px;
+  min-height: 32px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.editor-btn:hover:not(:disabled) {
+  background: rgba(255, 240, 220, 0.2);
+}
+
+.editor-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.editor-overview-hint {
+  font-size: 12px;
+  color: var(--text-muted);
+  padding: 0 6px;
+}
+
+.autosave-pill {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(127, 211, 166, 0.2);
+  color: #bcefd1;
+}
+
+.autosave-pill.is-saving {
+  background: rgba(243, 181, 98, 0.22);
+  color: #ffe2ad;
+}
+
+.autosave-pill.is-error {
+  background: rgba(232, 122, 100, 0.28);
+  color: #ffd1c7;
+}
+
+/* Inventory Drawer */
+.inventory-drawer {
+  position: fixed;
+  top: 172px;
+  left: 20px;
+  bottom: 86px;
+  width: 304px;
+  z-index: 18;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 22px;
+  background: rgba(24, 20, 17, 0.78);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid var(--glass-border);
+  box-shadow: 0 20px 44px rgba(0, 0, 0, 0.34);
+  overflow: hidden;
+}
+
+.inventory-drawer[hidden],
+.editor-toolbar[hidden] {
+  display: none;
+}
+
+.drawer-drag-handle {
+  display: none;
+}
+
+.drawer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.drawer-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.drawer-title-wrap h2 {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.drawer-count {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(243, 181, 98, 0.22);
+  color: #ffd599;
+}
+
+.drawer-hint {
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: rgba(255, 244, 228, 0.78);
+}
+
+.upload-dropzone {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px;
+  border-radius: 14px;
+  border: 1px dashed rgba(243, 181, 98, 0.45);
+  background: rgba(255, 240, 220, 0.05);
+  transition:
+    border-color 0.2s ease,
+    background 0.2s ease;
+}
+
+.upload-dropzone.is-dragover {
+  border-color: #7fd3a6;
+  background: rgba(127, 211, 166, 0.14);
+}
+
+.upload-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.upload-type-select {
+  flex: 1;
+  min-width: 0;
+}
+
+.upload-pick-btn {
+  appearance: none;
+  border: 1px solid rgba(243, 181, 98, 0.52);
+  background: rgba(243, 181, 98, 0.22);
+  color: #fff6ea;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 7px 11px;
+  border-radius: 10px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.upload-pick-btn:hover {
+  background: rgba(243, 181, 98, 0.34);
+}
+
+.upload-drop-hint {
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+.upload-ownership {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  font-size: 11px;
+  line-height: 1.3;
+  color: rgba(255, 243, 226, 0.85);
+  cursor: pointer;
+}
+
+.upload-ownership input {
+  margin-top: 2px;
+  accent-color: var(--accent);
+}
+
+.upload-errors {
+  font-size: 11.5px;
+  line-height: 1.35;
+  padding: 7px 9px;
+  border-radius: 10px;
+  background: rgba(232, 122, 100, 0.24);
+  border: 1px solid rgba(232, 122, 100, 0.48);
+  color: #ffd9d1;
+}
+
+.drawer-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.24);
+}
+
+.drawer-tab {
+  flex: 1;
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 6px 8px;
+  border-radius: 9px;
+  cursor: pointer;
+}
+
+.drawer-tab.active {
+  background: rgba(243, 181, 98, 0.24);
+  color: #fff8ed;
+}
+
+.inventory-grid {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  align-content: start;
+  padding-right: 2px;
+}
+
+.inventory-empty {
+  grid-column: 1 / -1;
+  font-size: 12px;
+  color: var(--text-muted);
+  padding: 16px 8px;
+  text-align: center;
+}
+
+.inventory-card {
+  appearance: none;
+  border: 1px solid rgba(255, 232, 198, 0.16);
+  background: rgba(255, 244, 228, 0.06);
+  border-radius: 14px;
+  padding: 7px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+  color: var(--text-main);
+  cursor: grab;
+  transition:
+    border-color 0.18s ease,
+    background 0.18s ease,
+    transform 0.15s ease;
+}
+
+.inventory-card:hover {
+  background: rgba(255, 244, 228, 0.12);
+  border-color: rgba(243, 181, 98, 0.42);
+}
+
+.inventory-card.is-selected {
+  border-color: #7fd3a6;
+  background: rgba(127, 211, 166, 0.16);
+  box-shadow: 0 0 0 1px rgba(127, 211, 166, 0.5);
+}
+
+.inventory-card.is-pending {
+  opacity: 0.85;
+  cursor: wait;
+}
+
+.inventory-thumb {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: 9px;
+  overflow: hidden;
+  background: rgba(18, 16, 14, 0.6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.inventory-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.thumb-fallback {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #ffd38c;
+}
+
+.thumb-shimmer {
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(
+    90deg,
+    rgba(255, 230, 196, 0.08) 25%,
+    rgba(255, 230, 196, 0.28) 50%,
+    rgba(255, 230, 196, 0.08) 75%
+  );
+  background-size: 200% 100%;
+  animation: thumbShimmer 1.2s infinite linear;
+}
+
+@keyframes thumbShimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.inventory-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.inventory-card-title {
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.25;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.inventory-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.inv-badge {
+  font-size: 9.5px;
+  font-weight: 600;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  color: rgba(255, 244, 228, 0.85);
+}
+
+.inv-badge.placed {
+  background: rgba(127, 211, 166, 0.24);
+  color: #bcefd1;
+}
+
+.inv-badge.pending {
+  background: rgba(243, 181, 98, 0.28);
+  color: #ffe2ad;
+}
+
+.inv-badge.sample {
+  background: rgba(243, 181, 98, 0.16);
+  color: #ffd9a6;
+}
+
+/* Inspector Edit Form */
+.inspector-edit-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.inspector-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.inspector-field textarea {
+  resize: vertical;
+}
+
+.inspector-link-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.swatch-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 2px;
+}
+
+.tint-swatch {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.24);
+  cursor: pointer;
+}
+
+.tint-swatch.active {
+  border-color: #fff6ea;
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+.inspector-transform-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.scale-seg {
+  display: inline-flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.26);
+}
+
+.scale-btn,
+.rotate-btn {
+  appearance: none;
+  border: 1px solid rgba(255, 232, 198, 0.22);
+  background: rgba(255, 240, 220, 0.08);
+  color: var(--text-main);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 6px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.scale-btn.active {
+  background: rgba(243, 181, 98, 0.28);
+  border-color: rgba(243, 181, 98, 0.65);
+}
+
+.inspector-remove-btn {
+  appearance: none;
+  width: 100%;
+  border: 1px solid rgba(232, 122, 100, 0.45);
+  background: rgba(232, 122, 100, 0.16);
+  color: #ffd5cc;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 9px 12px;
+  border-radius: 12px;
+  cursor: pointer;
+  margin-top: 2px;
+}
+
+.inspector-remove-btn:hover {
+  background: rgba(232, 122, 100, 0.28);
+}
+
+.edit-toggle-btn:focus-visible,
+.editor-btn:focus-visible,
+.editor-input:focus-visible,
+.editor-select:focus-visible,
+.upload-pick-btn:focus-visible,
+.inventory-card:focus-visible,
+.drawer-tab:focus-visible,
+.tint-swatch:focus-visible,
+.scale-btn:focus-visible,
+.rotate-btn:focus-visible,
+.inspector-remove-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (max-width: 640px) {
+  .edit-toggle-btn {
+    top: 56px;
+    right: 12px;
+    padding: 7px 12px;
+    min-height: 36px;
+    font-size: 11.5px;
+  }
+
+  .editor-toolbar {
+    top: 98px;
+    left: 12px;
+    right: 12px;
+    max-width: none;
+    padding: 6px 8px;
+  }
+
+  .inventory-drawer {
+    top: auto;
+    left: 10px;
+    right: 10px;
+    bottom: 10px;
+    width: auto;
+    height: 44vh;
+    max-height: 80vh;
+    z-index: 26;
+    padding: 8px 12px 12px;
+  }
+
+  .drawer-drag-handle {
+    display: block;
+    width: 44px;
+    height: 5px;
+    margin: 0 auto 4px;
+    border-radius: 999px;
+    background: rgba(255, 240, 220, 0.42);
+    touch-action: none;
+    cursor: ns-resize;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .thumb-shimmer {
+    animation: none;
+  }
+}

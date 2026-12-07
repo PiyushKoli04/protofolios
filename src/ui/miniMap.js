@@ -76,6 +76,17 @@ export function createMiniMap({ rooms, doors, onSelectOverview, onSelectRoom }) 
     }
   }
 
+  /** @param {import('../house/houseLayout.js').HouseRoomConfig[]} nextRooms */
+  function setRooms(nextRooms) {
+    for (const room of nextRooms) {
+      const cell = cellBtns.get(room.id);
+      if (cell) {
+        cell.title = `Enter ${room.name}`;
+        cell.textContent = room.name.split(' ')[0];
+      }
+    }
+  }
+
   function unmount() {
     cleanups.forEach((fn) => fn());
     cleanups.length = 0;
@@ -84,5 +95,5 @@ export function createMiniMap({ rooms, doors, onSelectOverview, onSelectRoom }) 
     container = null;
   }
 
-  return { mount, unmount, setActiveRoom };
+  return { mount, unmount, setActiveRoom, setRooms };
 }

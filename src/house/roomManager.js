@@ -7,6 +7,7 @@ import {
   getRoomWorldPosition,
 } from './houseLayout.js';
 import { createHouseOverviewLayer } from './houseOverview.js';
+import { ROOM_PALETTE_VARIANTS } from '../editor/editorController.js';
 
 /**
  * @typedef {() => Promise<{ default?: any, meta: any, slots: any, moods: string[], build: any }>} TemplateLoader
@@ -57,6 +58,25 @@ export function createRoomManager({
   let knownPlacements = [];
   /** @type {string | null} */
   let activeRoomId = null;
+  /** @type {Map<string, string>} */
+  const syncedSignatures = new Map();
+
+  /**
+   * Computes a deterministic signature for a placed item so unchanged slots do not rebuild.
+   * @param {import('../core/store.js').ShowcaseItem} item
+   * @param {import('../core/store.js').Placement} p
+   */
+  function getPlacementSignature(item, p) {
+    return [
+      item.id,
+      item.status,
+      item.title,
+      item.media?.url || '',
+      p.scale || 'M',
+      String(p.rotation ?? 0),
+      p.tint || '',
+    ].join('|');
+  }
 
   /**
    * Checks whether two rooms are orthogonally adjacent on the grid.
@@ -71,20 +91,44 @@ export function createRoomManager({
   }
 
   /**
-   * Syncs placements into a newly loaded room's SlotSystem.
+   * Syncs placements into a loaded room's SlotSystem, removing vacated slots cleanly.
    * @param {string} roomId
+   * @param {string} [animateKey]
    */
-  function syncPlacementsForRoom(roomId) {
+  function syncPlacementsForRoom(roomId, animateKey) {
     const room = loadedRooms.get(roomId);
     const slots = roomSlotSystems.get(roomId);
     if (!room || !slots) return;
 
     const itemMap = new Map(knownItems.map((it) => [it.id, it]));
-    for (const p of knownPlacements) {
-      if (p.roomId !== roomId) continue;
+    const roomPlacements = knownPlacements.filter((p) => p.roomId === roomId);
+    const desiredSlots = new Set(roomPlacements.map((p) => p.slotId));
+
+    for (const mounted of slots.listMounted()) {
+      if (!desiredSlots.has(mounted.slotId)) {
+        slots.removeItem(mounted.slotId);
+        syncedSignatures.delete(`${roomId}:${mounted.slotId}`);
+      }
+    }
+
+    for (const p of roomPlacements) {
       const item = itemMap.get(p.itemId);
       if (!item) continue;
-      slots.placeItem({ room, slotId: p.slotId, item, placement: p });
+      const key = `${roomId}:${p.slotId}`;
+      const sig = getPlacementSignature(item, p);
+      if (syncedSignatures.get(key) === sig && slots.findMounted({ slotId: p.slotId })) {
+        continue;
+      }
+      const res = slots.placeItem({
+        room,
+        slotId: p.slotId,
+        item,
+        placement: p,
+        animate: animateKey === key,
+      });
+      if (res.ok) {
+        syncedSignatures.set(key, sig);
+      }
     }
   }
 
@@ -113,11 +157,15 @@ export function createRoomManager({
 
     const mod = await loader();
     const tpl = mod.default || mod;
+    const paletteEntry = ROOM_PALETTE_VARIANTS[cfg.templateId]?.find(
+      (v) => v.id === cfg.paletteVariant
+    );
     const built = tpl.build({
       roomId: cfg.id,
       hasDoorOnLeft: cfg.hasDoorOnLeft,
       hasDoorOnBack: cfg.hasDoorOnBack,
       hasLeftNiche: !cfg.hasDoorOnLeft,
+      palette: paletteEntry?.palette,
     });
 
     const [wx, wy, wz] = getRoomWorldPosition(cfg.gridPos);
@@ -131,12 +179,13 @@ export function createRoomManager({
     return built;
   }
 
-  /**
-   * Disposes an inactive room that has been out of view.
-   * @param {string} roomId
-   */
-  function disposeRoom(roomId) {
-    if (roomId === activeRoomId) return;
+  /** @param {string} roomId */
+  function disposeLoadedRoomImmediate(roomId) {
+    for (const key of Array.from(syncedSignatures.keys())) {
+      if (key.startsWith(`${roomId}:`)) {
+        syncedSignatures.delete(key);
+      }
+    }
     const slots = roomSlotSystems.get(roomId);
     slots?.disposeAll();
     roomSlotSystems.delete(roomId);
@@ -150,6 +199,15 @@ export function createRoomManager({
       clearTimeout(timer);
       evictionTimers.delete(roomId);
     }
+  }
+
+  /**
+   * Disposes an inactive room that has been out of view.
+   * @param {string} roomId
+   */
+  function disposeRoom(roomId) {
+    if (roomId === activeRoomId) return;
+    disposeLoadedRoomImmediate(roomId);
   }
 
   /**
@@ -236,12 +294,66 @@ export function createRoomManager({
    * Registers showcase items & placements so loaded and lazily-loaded rooms display them.
    * @param {Record<string, import('../core/store.js').ShowcaseItem>} items
    * @param {import('../core/store.js').Placement[]} placements
+   * @param {{ animateKey?: string }} [opts]
    */
-  function setShowcaseData(items, placements) {
+  function setShowcaseData(items, placements, opts = {}) {
     knownItems = Object.values(items);
     knownPlacements = placements;
     for (const roomId of loadedRooms.keys()) {
-      syncPlacementsForRoom(roomId);
+      syncPlacementsForRoom(roomId, opts.animateKey);
+    }
+  }
+
+  /**
+   * Rebuilds a loaded room (for example after changing its palette variant).
+   * @param {string} roomId
+   */
+  async function rebuildRoom(roomId) {
+    if (!loadedRooms.has(roomId)) return null;
+    disposeLoadedRoomImmediate(roomId);
+    const rebuilt = await ensureRoomLoaded(roomId);
+    const moodCfg = atmosphere.getCurrentMoodConfig();
+    const lampsOn = atmosphere.isLampsEnabled();
+
+    if (activeRoomId === null) {
+      rebuilt.group.visible = true;
+      rebuilt.setQualityMode('overview');
+      rebuilt.applyLighting(moodCfg, lampsOn, true);
+    } else if (activeRoomId === roomId) {
+      const cfg = rooms.find((r) => r.id === roomId);
+      rebuilt.group.visible = true;
+      rebuilt.setQualityMode('full');
+      rebuilt.applyLighting(moodCfg, lampsOn, false);
+      if (cfg) {
+        atmosphere.focusRoom(rebuilt, getRoomWorldPosition(cfg.gridPos));
+      }
+    } else if (areNeighbors(activeRoomId, roomId)) {
+      rebuilt.group.visible = true;
+      rebuilt.setQualityMode('neighbor');
+      rebuilt.applyLighting(moodCfg, lampsOn, true);
+    } else {
+      rebuilt.setQualityMode('neighbor');
+      rebuilt.group.visible = false;
+    }
+    return rebuilt;
+  }
+
+  /**
+   * Updates house room configs (name, paletteVariant) and rebuilds any loaded room whose palette changed.
+   * @param {import('./houseLayout.js').HouseRoomConfig[]} nextRooms
+   */
+  async function setRooms(nextRooms) {
+    /** @type {string[]} */
+    const paletteChangedIds = [];
+    for (const nextRoom of nextRooms) {
+      const prev = rooms.find((r) => r.id === nextRoom.id);
+      if (prev && prev.paletteVariant !== nextRoom.paletteVariant && loadedRooms.has(nextRoom.id)) {
+        paletteChangedIds.push(nextRoom.id);
+      }
+    }
+    rooms = nextRooms;
+    for (const id of paletteChangedIds) {
+      await rebuildRoom(id);
     }
   }
 
@@ -261,6 +373,7 @@ export function createRoomManager({
   function update(dt, elapsed) {
     if (activeRoomId) {
       loadedRooms.get(activeRoomId)?.update(dt, elapsed);
+      roomSlotSystems.get(activeRoomId)?.update(dt, elapsed);
     }
   }
 
@@ -310,6 +423,8 @@ export function createRoomManager({
     enterOverview,
     enterRoom,
     setShowcaseData,
+    setRooms,
+    rebuildRoom,
     refreshOverviewLighting,
     update,
     getActiveRoom,

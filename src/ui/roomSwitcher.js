@@ -58,6 +58,14 @@ export function createRoomSwitcher({ rooms, onSelectOverview, onSelectRoom }) {
     }
   }
 
+  /** @param {import('../house/houseLayout.js').HouseRoomConfig[]} nextRooms */
+  function setRooms(nextRooms) {
+    for (const room of nextRooms) {
+      const btn = roomBtns.get(room.id);
+      if (btn) btn.textContent = room.name;
+    }
+  }
+
   function unmount() {
     cleanups.forEach((fn) => fn());
     cleanups.length = 0;
@@ -67,5 +75,5 @@ export function createRoomSwitcher({ rooms, onSelectOverview, onSelectRoom }) {
     overviewBtn = null;
   }
 
-  return { mount, unmount, setActive };
+  return { mount, unmount, setActive, setRooms };
 }

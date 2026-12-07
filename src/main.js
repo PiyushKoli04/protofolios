@@ -1,7 +1,9 @@
 // @ts-check
 import * as THREE from 'three';
+import { loadDraft } from './core/draftStorage.js';
 import { createRouter } from './core/router.js';
 import { createStore } from './core/store.js';
+import { createEditorController } from './editor/editorController.js';
 import { createHouseAtmosphere } from './engine/atmosphere.js';
 import { createPicker } from './engine/picking.js';
 import { detectInitialQualityTier } from './engine/qualityTier.js';
@@ -17,6 +19,8 @@ import { createRoomManager } from './house/roomManager.js';
 import artistStudioTemplate from './rooms/artistStudio/index.js';
 import gamerDenTemplate from './rooms/gamerDen/index.js';
 import loungeTemplate from './rooms/lounge/index.js';
+import { createEditorToolbar } from './ui/editorToolbar.js';
+import { createInventoryDrawer } from './ui/inventoryDrawer.js';
 import { createItemInspector } from './ui/itemInspector.js';
 import { createLoadingOverlay } from './ui/loadingOverlay.js';
 import { createMiniMap } from './ui/miniMap.js';
@@ -81,19 +85,35 @@ function buildDefaultSampleShowcase() {
 async function boot() {
   loadingOverlay.setProgress(22, 'Initializing WebGL house...');
 
-  const houseRooms = createDefaultHouseLayout();
+  const defaultRooms = createDefaultHouseLayout();
+  const draft = loadDraft();
+  const initialRooms = draft?.rooms && draft.rooms.length > 0 ? draft.rooms : defaultRooms;
   const isMobileViewport = () => window.innerWidth <= 640;
-  const overviewInfo = computeHouseOverviewPose(houseRooms, isMobileViewport());
+  const overviewInfo = computeHouseOverviewPose(initialRooms, isMobileViewport());
   const sampleData = buildDefaultSampleShowcase();
+  const initialItems =
+    draft?.items && Object.keys(draft.items).length > 0 ? draft.items : sampleData.items;
+  const initialPlacements = Array.isArray(draft?.placements)
+    ? draft.placements
+    : sampleData.placements;
+  const initialMood = /** @type {import('./core/store.js').RoomMood} */ (
+    draft?.mood === 'golden' || draft?.mood === 'sunset' || draft?.mood === 'night'
+      ? draft.mood
+      : 'golden'
+  );
+  const initialLampsOn = typeof draft?.lampsOn === 'boolean' ? draft.lampsOn : true;
 
   const store = createStore({
-    activeRoomId: 'lounge',
-    mood: 'golden',
-    lampsOn: true,
+    rooms: initialRooms,
+    activeRoomId: initialRooms[0].id,
+    mood: initialMood,
+    lampsOn: initialLampsOn,
     activeCameraPreset: 'isometric',
     activeStationId: null,
-    items: sampleData.items,
-    placements: sampleData.placements,
+    editMode: false,
+    selectedItemId: null,
+    items: initialItems,
+    placements: initialPlacements,
   });
 
   const scene = new THREE.Scene();
@@ -105,6 +125,8 @@ async function boot() {
     qualityTier: detectInitialQualityTier(),
   });
   const atmosphere = createHouseAtmosphere(scene);
+  atmosphere.setMood(initialMood);
+  atmosphere.setLampsEnabled(initialLampsOn);
 
   const reducedMotion =
     typeof window.matchMedia === 'function' &&
@@ -116,7 +138,7 @@ async function boot() {
   const roomManager = createRoomManager({
     scene,
     atmosphere,
-    rooms: houseRooms,
+    rooms: initialRooms,
   });
   roomManager.setShowcaseData(store.getState().items, store.getState().placements);
 
@@ -130,8 +152,59 @@ async function boot() {
   let miniMap;
   /** @type {ReturnType<typeof createMoodPicker>} */
   let moodPicker;
+  /** @type {ReturnType<typeof createEditorToolbar>} */
+  let editorToolbar;
+  /** @type {ReturnType<typeof createInventoryDrawer>} */
+  let inventoryDrawer;
   /** @type {ReturnType<typeof createRouter>} */
   let router;
+  /** @type {string | null} */
+  let activeDragItemId = null;
+  /** @type {string | undefined} */
+  let pendingAnimateKey = undefined;
+  /** @type {{ roomId: string, slotId: string } | null} */
+  let openInspectorSlot = null;
+
+  const editorController = createEditorController({
+    store,
+    defaultItems: sampleData.items,
+    defaultPlacements: sampleData.placements,
+    onAutosaveState: (status, detail) => editorToolbar?.setAutosaveStatus(status, detail),
+  });
+
+  function refreshSlotGuides() {
+    const s = store.getState();
+    const active = roomManager.getActiveRoom();
+    if (!active) return;
+    const previewId = activeDragItemId || s.selectedItemId;
+    if (s.editMode && previewId && s.items[previewId]) {
+      active.slotSystem.showSlotGuides(active.room, s.items[previewId]);
+    } else {
+      active.slotSystem.clearSlotGuides();
+    }
+  }
+
+  /**
+   * Attempts placing `itemId` into `slotId` inside the active room with spring snap or invalid shake.
+   * @param {string} slotId
+   * @param {string} itemId
+   */
+  function tryPlaceItemInSlot(slotId, itemId) {
+    const active = roomManager.getActiveRoom();
+    if (!active) return false;
+    pendingAnimateKey = `${active.roomConfig.id}:${slotId}`;
+    const res = editorController.placeItemInSlot(active.room, active.roomConfig.id, slotId, itemId);
+    if (!res.ok) {
+      pendingAnimateKey = undefined;
+      active.slotSystem.triggerInvalidShake(slotId);
+      toast.show(res.reason || 'Incompatible slot');
+      return false;
+    }
+    activeDragItemId = null;
+    refreshSlotGuides();
+    toast.show('Item placed in slot');
+    return true;
+  }
 
   const stationCamera = useStationCamera({
     camera,
@@ -146,6 +219,7 @@ async function boot() {
       presetBar?.setMode(mode);
       store.setState({ activeStationId: stationId });
       if (mode !== 'station') {
+        openInspectorSlot = null;
         inspector?.hide();
       }
     },
@@ -159,7 +233,9 @@ async function boot() {
       roomSwitcher.setActive(null);
       miniMap.setActiveRoom(null);
       moodPicker.setTitle('Lobby · House');
+      openInspectorSlot = null;
       inspector.hide();
+      syncEditorUI();
       return;
     }
 
@@ -193,13 +269,23 @@ async function boot() {
       if (mounted) {
         const slotDef = room.slotDefs[mounted.slotId];
         stationCamera.enterStation(slotDef.cameraPose, mounted.item.id, worldPos);
-        inspector.show(mounted.item, slotDef.label);
+        openInspectorSlot = { roomId: roomConfig.id, slotId: mounted.slotId };
+        inspector.show(mounted.item, slotDef.label, {
+          editMode: Boolean(store.getState().editMode),
+          roomId: roomConfig.id,
+          placement: mounted.placement,
+        });
+        refreshSlotGuides();
+        syncEditorUI();
         return;
       }
     }
 
+    openInspectorSlot = null;
     inspector.hide();
     stationCamera.flyToPreset('isometric');
+    refreshSlotGuides();
+    syncEditorUI();
   }
 
   router = createRouter({
@@ -217,26 +303,28 @@ async function boot() {
       store.setState({ mood: /** @type {any} */ (mood) });
       atmosphere.setMood(mood);
       roomManager.refreshOverviewLighting();
+      editorController.flushAutosave();
       toast.show(`Atmosphere: ${label}`);
     },
     onLampsToggle: (nextOn) => {
       store.setState({ lampsOn: nextOn });
       atmosphere.setLampsEnabled(nextOn);
       roomManager.refreshOverviewLighting();
+      editorController.flushAutosave();
       toast.show(nextOn ? 'All cozy lights on' : 'All cozy lights off');
     },
   });
   moodPicker.mount(appRoot);
 
   roomSwitcher = createRoomSwitcher({
-    rooms: houseRooms,
+    rooms: initialRooms,
     onSelectOverview: () => router.navigateToOverview(),
     onSelectRoom: (roomId) => router.navigateToRoom(roomId),
   });
   roomSwitcher.mount(appRoot);
 
   miniMap = createMiniMap({
-    rooms: houseRooms,
+    rooms: initialRooms,
     doors: roomManager.doors,
     onSelectOverview: () => router.navigateToOverview(),
     onSelectRoom: (roomId) => router.navigateToRoom(roomId),
@@ -254,6 +342,7 @@ async function boot() {
       }
     },
     onBack: () => {
+      openInspectorSlot = null;
       stationCamera.exitStation();
       const active = roomManager.getActiveRoom();
       if (active) {
@@ -261,8 +350,9 @@ async function boot() {
       }
     },
     onStepRoom: (delta) => {
-      const currentId = roomManager.getActiveRoom()?.roomConfig.id || houseRooms[0].id;
-      const nextId = getSteppedRoomId(houseRooms, currentId, delta);
+      const currentRooms = store.getState().rooms || initialRooms;
+      const currentId = roomManager.getActiveRoom()?.roomConfig.id || currentRooms[0].id;
+      const nextId = getSteppedRoomId(currentRooms, currentId, delta);
       if (nextId) {
         router.navigateToRoom(nextId);
       }
@@ -272,14 +362,163 @@ async function boot() {
 
   inspector = createItemInspector({
     onClose: () => {
+      openInspectorSlot = null;
       stationCamera.exitStation();
       const active = roomManager.getActiveRoom();
       if (active) {
         router.navigateToRoom(active.roomConfig.id, { silent: true });
       }
     },
+    onUpdateItem: (itemId, itemPatch, placementUpdate) => {
+      editorController.updatePlacedItem(itemId, itemPatch, placementUpdate);
+    },
+    onRemovePlacement: (roomId, slotId) => {
+      editorController.removePlacement(roomId, slotId);
+      openInspectorSlot = null;
+      stationCamera.exitStation();
+      toast.show('Removed item from slot');
+    },
   });
   inspector.mount(appRoot);
+
+  editorToolbar = createEditorToolbar({
+    onToggleEditMode: () => {
+      const nextEdit = !store.getState().editMode;
+      store.setState({ editMode: nextEdit, selectedItemId: null });
+      toast.show(nextEdit ? 'Edit Mode active' : 'Preview Mode');
+    },
+    onUndo: () => {
+      if (editorController.undo()) toast.show('Undone');
+    },
+    onRedo: () => {
+      if (editorController.redo()) toast.show('Redone');
+    },
+    onResetRoom: (roomId) => {
+      editorController.resetRoomToDefault(roomId);
+      toast.show('Room reset to default showcase');
+    },
+    onRenameRoom: (roomId, name) => {
+      editorController.renameRoom(roomId, name);
+    },
+    onPaletteChange: (roomId, variant) => {
+      editorController.setRoomPalette(roomId, variant);
+    },
+  });
+  editorToolbar.mount(appRoot);
+
+  inventoryDrawer = createInventoryDrawer({
+    onSelectItem: (itemId) => {
+      const current = store.getState().selectedItemId;
+      const nextSelected = current === itemId ? null : itemId;
+      store.setState({ selectedItemId: nextSelected });
+      if (nextSelected && stationCamera.getMode() === 'overview') {
+        const roomsList = store.getState().rooms || initialRooms;
+        const targetId = store.getState().activeRoomId || roomsList[0].id;
+        toast.show('Entering room to place item');
+        router.navigateToRoom(targetId);
+      }
+    },
+    onDragStartItem: (itemId) => {
+      activeDragItemId = itemId;
+      refreshSlotGuides();
+    },
+    onDragEndItem: () => {
+      activeDragItemId = null;
+      refreshSlotGuides();
+    },
+    onUploadFiles: async (files, itemType, ownershipConfirmed) => {
+      const res = await editorController.uploadImages(files, {
+        itemType,
+        ownershipConfirmed,
+      });
+      if (res.uploaded.length > 0) {
+        const latest = res.uploaded[res.uploaded.length - 1];
+        store.setState({ selectedItemId: latest.id });
+        toast.show(
+          `Uploaded ${res.uploaded.length} item${res.uploaded.length > 1 ? 's' : ''} to inventory`
+        );
+      }
+      return { errors: res.errors };
+    },
+  });
+  inventoryDrawer.mount(appRoot);
+
+  function syncEditorUI() {
+    const s = store.getState();
+    const active = roomManager.getActiveRoom();
+    const activeCfg =
+      active && stationCamera.getMode() !== 'overview'
+        ? (s.rooms || initialRooms).find((r) => r.id === active.roomConfig.id) || active.roomConfig
+        : null;
+
+    editorToolbar.update({
+      editMode: Boolean(s.editMode),
+      canUndo: store.canUndo(),
+      canRedo: store.canRedo(),
+      activeRoom: activeCfg,
+    });
+
+    inventoryDrawer.update({
+      editMode: Boolean(s.editMode),
+      items: s.items,
+      placements: s.placements,
+      activeRoomId: activeCfg?.id || null,
+      selectedItemId: s.selectedItemId || null,
+    });
+  }
+
+  const unsubStore = store.subscribe((next, prev) => {
+    if (next.rooms !== prev.rooms && next.rooms) {
+      roomSwitcher.setRooms(next.rooms);
+      miniMap.setRooms(next.rooms);
+      void roomManager.setRooms(next.rooms).then(() => {
+        refreshSlotGuides();
+        syncEditorUI();
+      });
+      const activeId = roomManager.getActiveRoom()?.roomConfig.id;
+      const renamedActive = activeId ? next.rooms.find((r) => r.id === activeId) : null;
+      if (renamedActive && stationCamera.getMode() !== 'overview') {
+        moodPicker.setTitle(`Lobby · ${renamedActive.name}`);
+      }
+    }
+
+    if (next.items !== prev.items || next.placements !== prev.placements) {
+      const animKey = pendingAnimateKey;
+      pendingAnimateKey = undefined;
+      roomManager.setShowcaseData(next.items, next.placements, { animateKey: animKey });
+    }
+
+    if (
+      openInspectorSlot &&
+      (next.items !== prev.items ||
+        next.placements !== prev.placements ||
+        next.editMode !== prev.editMode)
+    ) {
+      const active = roomManager.getActiveRoom();
+      if (active && active.roomConfig.id === openInspectorSlot.roomId) {
+        const mounted = active.slotSystem.findMounted({ slotId: openInspectorSlot.slotId });
+        const slotDef = active.room.slotDefs[openInspectorSlot.slotId];
+        if (mounted && slotDef) {
+          inspector.show(mounted.item, slotDef.label, {
+            editMode: Boolean(next.editMode),
+            roomId: active.roomConfig.id,
+            placement: mounted.placement,
+          });
+        } else {
+          openInspectorSlot = null;
+          inspector.hide();
+        }
+      }
+    }
+
+    if (next.editMode !== prev.editMode || next.selectedItemId !== prev.selectedItemId) {
+      refreshSlotGuides();
+    }
+
+    syncEditorUI();
+  });
+
+  syncEditorUI();
 
   const picker = createPicker({
     domElement: canvas,
@@ -305,8 +544,9 @@ async function boot() {
         const roomB = String(hit.object.userData.doorRoomB);
         const currentId = roomManager.getActiveRoom()?.roomConfig.id;
         const targetRoomId = currentId === roomA ? roomB : roomA;
+        const currentRooms = store.getState().rooms || initialRooms;
         toast.show(
-          `Entering ${houseRooms.find((r) => r.id === targetRoomId)?.name || targetRoomId}`
+          `Entering ${currentRooms.find((r) => r.id === targetRoomId)?.name || targetRoomId}`
         );
         router.navigateToRoom(targetRoomId);
         return;
@@ -315,12 +555,26 @@ async function boot() {
       const active = roomManager.getActiveRoom();
       if (!active) return;
 
+      if (hit.interactiveId.startsWith('slot-guide-')) {
+        const slotId = String(hit.object.userData.guideSlotId || '');
+        const selId = store.getState().selectedItemId;
+        if (slotId && selId) {
+          tryPlaceItemInSlot(slotId, selId);
+        }
+        return;
+      }
+
       if (hit.itemId) {
         const mounted = active.slotSystem.findMounted({ slotId: hit.slotId, itemId: hit.itemId });
         const slotDef = hit.slotId ? active.room.slotDefs[hit.slotId] : null;
         if (mounted && slotDef) {
           stationCamera.enterStation(slotDef.cameraPose, mounted.item.id, active.worldPos);
-          inspector.show(mounted.item, slotDef.label);
+          openInspectorSlot = { roomId: active.roomConfig.id, slotId: mounted.slotId };
+          inspector.show(mounted.item, slotDef.label, {
+            editMode: Boolean(store.getState().editMode),
+            roomId: active.roomConfig.id,
+            placement: mounted.placement,
+          });
           router.navigateToStation(active.roomConfig.id, mounted.slotId, { silent: true });
         }
         return;
@@ -332,6 +586,48 @@ async function boot() {
       }
     },
   });
+
+  // Canvas drag & drop placement onto slot guides or occupied slot meshes
+  const onCanvasDragOver = (/** @type {DragEvent} */ e) => {
+    if (!store.getState().editMode) return;
+    if (activeDragItemId || e.dataTransfer?.types?.includes('text/plain')) {
+      e.preventDefault();
+    }
+  };
+  const onCanvasDrop = (/** @type {DragEvent} */ e) => {
+    if (!store.getState().editMode) return;
+    const droppedId = e.dataTransfer?.getData('text/plain') || activeDragItemId;
+    if (!droppedId) return;
+    e.preventDefault();
+    const hit = picker.pickAtPoint(e.clientX, e.clientY);
+    const slotId = hit?.object?.userData?.guideSlotId || hit?.slotId;
+    if (slotId) {
+      tryPlaceItemInSlot(String(slotId), droppedId);
+    } else {
+      toast.show('Drop onto a glowing green slot guide in the room');
+    }
+    activeDragItemId = null;
+    refreshSlotGuides();
+  };
+  canvas.addEventListener('dragover', onCanvasDragOver);
+  canvas.addEventListener('drop', onCanvasDrop);
+
+  // Undo / Redo keyboard shortcuts in Edit Mode
+  const onEditorKeyDown = (/** @type {KeyboardEvent} */ e) => {
+    if (!store.getState().editMode) return;
+    const tag = document.activeElement?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    const mod = e.ctrlKey || e.metaKey;
+    if (!mod) return;
+    if (e.key.toLowerCase() === 'z' && !e.shiftKey) {
+      e.preventDefault();
+      if (editorController.undo()) toast.show('Undone');
+    } else if ((e.key.toLowerCase() === 'z' && e.shiftKey) || e.key.toLowerCase() === 'y') {
+      e.preventDefault();
+      if (editorController.redo()) toast.show('Redone');
+    }
+  };
+  window.addEventListener('keydown', onEditorKeyDown);
 
   // Optional ?debug overlay displaying live FPS & draw-call counts
   /** @type {HTMLElement | null} */
@@ -361,6 +657,10 @@ async function boot() {
     enterRoom: (/** @type {string} */ id) => router.navigateToRoom(id),
     disposeAll: () => {
       window.removeEventListener('resize', handleViewportChange);
+      window.removeEventListener('keydown', onEditorKeyDown);
+      canvas.removeEventListener('dragover', onCanvasDragOver);
+      canvas.removeEventListener('drop', onCanvasDrop);
+      unsubStore();
       debugBadge?.remove();
       router.dispose();
       picker.dispose();
@@ -369,6 +669,9 @@ async function boot() {
       miniMap.unmount();
       presetBar.unmount();
       inspector.unmount();
+      editorToolbar.unmount();
+      inventoryDrawer.unmount();
+      editorController.dispose();
       toast.unmount();
       roomManager.dispose();
       atmosphere.dispose();
